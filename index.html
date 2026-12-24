@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RouteArt</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RouteArt">
+<meta name="application-name" content="RouteArt">
+<meta name="theme-color" content="#13242e">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<style>
+:root{--bg:#fbfbf2;--card:#fff;--ink:#13242e;--mute:#5d6d75;--line:#e2e3d6;--sea:#bfe3ee;--acc:#d6127e;--ok:#1b8f45;--bad:#c62828;--band:#13242e;--glass:rgba(255,255,255,.94);--sh:0 4px 18px rgba(19,36,46,.2);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1c24;--card:#152b36;--ink:#e6eff2;--mute:#97abb3;--line:#26434f;--band:#081419;--glass:rgba(21,43,54,.95);--sh:0 4px 18px rgba(0,0,0,.5)}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Overpass,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input{-webkit-user-select:text;user-select:text}
+button,a{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;text-decoration:none}
+svg{display:block;flex:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input:focus-visible{outline:none;border-color:var(--acc)!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.view{position:fixed;inset:0;display:none;flex-direction:column}
+.view.on{display:flex}
+.band{background:var(--band);color:#fff;padding:calc(var(--t) + 18px) 20px 18px;flex:none}
+.band h1{font-size:34px;line-height:1.05;font-weight:800;margin:0;letter-spacing:-.01em}
+.band p{margin:6px 0 0;color:var(--sea);font-size:15px}
+.brow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{height:48px;border-radius:14px;padding:0 16px;font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--line);color:var(--ink);white-space:nowrap}
+.btn svg{width:20px;height:20px}
+.btn.pri{background:var(--acc);color:#fff}
+.btn.danger{background:var(--bad);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid var(--line)}
+.btn.line{background:transparent;border:1.5px solid rgba(191,227,238,.55);color:var(--sea)}
+.btn.wide{width:100%}
+.btn.icon{width:48px;padding:0;flex:none}
+.scroll-y{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 16px calc(var(--b) + 86px)}
+.empty{color:var(--mute);text-align:center;padding:28px 12px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--b);z-index:20}
+.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;font-size:12px;font-weight:700;color:var(--mute);min-height:56px}
+.tabs button.on{color:var(--acc)}
+.tabs svg{width:25px;height:25px}
+body.mapmode .tabs{display:none}
+</style>
+
+<section id="v-routes" class="view">
+  <header class="band">
+    <button class="acct" id="bacct" type="button"></button>
+    <h1>Routes</h1>
+    <p id="rsub">Your delivery routes</p>
+    <div class="brow"><button class="btn pri" id="bnew"><span data-ic="plus"></span>New route</button></div>
+  </header>
+  <style>
+  .rc{display:flex;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:12px}
+  .rc-open{flex:1;text-align:left;padding:14px 4px 14px 16px;display:block}
+  .rc-name{display:block;font-weight:800;font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+  .rc-sub{display:block;color:var(--mute);font-size:14px;margin-top:3px}
+  .bar{display:block;height:6px;background:var(--line);border-radius:3px;margin:10px 0 8px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--ok);border-radius:3px;transition:width .3s}
+  .chips{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mute)}
+  .cdot{display:inline-flex;align-items:center;gap:5px}
+  .cdot i,.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+  .ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;flex:none}
+  .ib svg{width:22px;height:22px}
+  .rc .more{margin:6px;color:var(--mute)}
+  .empty-st{text-align:center;padding:24px 12px;color:var(--mute)}
+  .empty-st>svg{width:220px;height:120px;margin:0 auto 8px}
+  .empty-st h2{color:var(--ink);font-size:22px;margin:0 0 6px}
+  .empty-st p{margin:0 auto 18px;max-width:34ch}
+  </style>
+  <div class="scroll-y" id="routelist"></div>
+</section>
+
+<section id="v-team" class="view">
+  <header class="band">
+    <button class="acct" type="button"></button>
+    <h1>Team</h1>
+    <p><span id="tsub"></span> · <span id="tsync"></span></p>
+    <div class="brow">
+      <button class="btn pri" id="baddh"><span data-ic="plus"></span>Add helper</button>
+      <button class="btn line" id="btsync"><span data-ic="reset"></span>Sync now</button>
+    </div>
+  </header>
+  <style>
+  .hc{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;padding:12px 6px 8px 14px}
+  .hc.off{opacity:.6}
+  .hc-h{display:flex;align-items:center;gap:12px}
+  .hc-h .tx b{display:block;font-size:19px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+  .hc-h .tx span{font-size:13px;color:var(--mute)}
+  .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;flex:none;font-size:15px}
+  .hc .sum{font-size:14px;color:var(--mute);margin:8px 10px 2px 0}
+  .hr{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);margin-right:8px}
+  .hr .ro{flex:1;text-align:left;padding:9px 0}
+  .hr .ro b{display:block;font-size:15px;overflow-wrap:anywhere}
+  .hr .ro span{font-size:13px;color:var(--mute)}
+  .hr .ro .bar{margin:6px 0 0;height:5px}
+  .morer{font-size:14px;font-weight:800;color:var(--acc);padding:10px 0 4px}
+  .hc .tg.fs{border-bottom:0;border-top:1px solid var(--line);margin:6px 10px 2px 0;min-height:56px}
+  .hc .tg.fs span small{display:block;font-weight:600;font-size:12px;color:var(--mute)}
+  .hc .tg.fs input:disabled{opacity:.4}
+  </style>
+  <div class="scroll-y"><div id="teamlist"></div></div>
+</section>
+
+<section id="v-addr" class="view">
+  <header class="band">
+    <h1>Address list</h1>
+    <p id="acount"></p>
+    <div class="brow">
+      <button class="btn pri" id="baddnew"><span data-ic="plus"></span>New address</button>
+      <button class="btn line" id="baimp"><span data-ic="file"></span>Import Excel</button>
+      <button class="btn line" id="baexp"><span data-ic="download"></span>Export</button>
+    </div>
+  </header>
+  <style>
+  .search{position:relative;margin-bottom:8px;flex:none}
+  .search input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px 0 42px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+  .search svg{position:absolute;left:12px;top:12px;width:22px;height:22px;color:var(--mute)}
+  .ai{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+  .ai .pinic{color:#1e6fe0}
+  .ai .pinic svg{width:22px;height:22px}
+  .tx{flex:1;display:block}
+  .ai b{display:block;font-size:16px;overflow-wrap:anywhere}
+  .ai .tx span{color:var(--mute);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .note{font-size:13px;color:var(--mute);margin:2px 2px 10px}
+  </style>
+  <div class="scroll-y">
+    <div class="search"><span data-ic="search"></span><input id="aq" type="search" placeholder="Search store code or address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+    <p class="note">One entry per store. Importing the same store again replaces its details here.</p>
+    <div id="alist"></div>
+  </div>
+</section>
+
+<section id="v-map" class="view">
+  <style>
+  #v-map{background:#e9eee9}
+  #map{position:absolute;inset:0}
+  #maperr{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:var(--mute);z-index:1;background:var(--bg)}
+  .statusfade{position:absolute;top:0;left:0;right:0;height:calc(var(--t) + 10px);background:linear-gradient(rgba(19,36,46,.6),rgba(19,36,46,0));z-index:4;pointer-events:none}
+  .mtop{position:absolute;top:calc(var(--t) + 8px);left:10px;right:10px;display:flex;align-items:center;gap:4px;background:var(--glass);border-radius:16px;box-shadow:var(--sh);padding:4px;z-index:5;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);max-width:640px;margin:0 auto}
+  .mt{flex:1;padding:2px 4px}
+  .mt b{display:block;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+  .mt span{font-size:13px;color:var(--mute)}
+  .mt .bar{margin:3px 0 2px;height:4px}
+  .mctl{position:absolute;right:10px;top:calc(var(--t) + 80px);display:flex;flex-direction:column;gap:10px;z-index:5}
+  .fab{width:48px;height:48px;border-radius:14px;background:var(--glass);box-shadow:var(--sh);display:grid;place-items:center;color:var(--ink)}
+  .fab svg{width:24px;height:24px;transition:transform .15s}
+  #bcomp svg{width:28px;height:28px;transition:none}
+  #bcomp.dim{opacity:.75}
+  .fab.on{background:#1e6fe0;color:#fff}
+  .fab.track{color:#1e6fe0}
+  .fab.wait svg{animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.3}}
+  .mbot{position:absolute;left:10px;right:10px;bottom:calc(var(--b) + 14px);display:flex;gap:8px;z-index:5;justify-content:center;max-width:560px;margin:0 auto}
+  .pill{height:50px;padding:0 14px;border-radius:25px;background:var(--glass);box-shadow:var(--sh);display:flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:15px;flex:1 1 0;white-space:nowrap}
+  .pill svg{width:21px;height:21px}
+  .pill.pri{background:var(--acc);color:#fff;flex-grow:1.3}
+  .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:calc(var(--b) + 70px)}
+  .me{width:20px;height:20px;border-radius:50%;background:#1e6fe0;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35);position:relative}
+  .me::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid #1e6fe0;animation:pulse 2s infinite}
+  @keyframes pulse{from{transform:scale(1);opacity:.8}to{transform:scale(2.6);opacity:0}}
+  .stopcard{position:absolute;left:8px;right:8px;bottom:calc(var(--b) + 8px);background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:14px 14px 14px 16px;z-index:8;max-width:560px;margin:0 auto}
+  .sc-h{display:flex;gap:12px;align-items:flex-start}
+  .sw{width:16px;height:16px;border-radius:50%;margin-top:6px;flex:none;box-shadow:0 0 0 3px rgba(127,127,127,.18)}
+  .sc-h h3{margin:0;font-size:22px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}
+  .sc-meta{font-size:13px;color:var(--mute);margin-top:3px}
+  .sc-meta .vd{color:var(--ok);font-weight:700}
+  .addr{margin:8px 0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
+  .nav2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .here{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 12px}
+  .here .hl{font-size:13px;font-weight:800;color:var(--mute);width:100%}
+  .hchip{height:36px;padding:0 12px 0 9px;border-radius:18px;border:1.5px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;max-width:100%}
+  .hchip i{width:12px;height:12px;border-radius:50%;flex:none}
+  .hchip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hchip svg{width:16px;height:16px;color:var(--ok)}
+  .hchip.v b{color:var(--mute)}
+  .nbtn{height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:16px}
+  .nbtn svg{width:20px;height:20px}
+  .nbtn.g{background:#1a73e8;color:#fff}
+  .nbtn.w{background:#33ccff;color:#06222c}
+  .sc-row{display:flex;gap:8px;margin-top:8px}
+  .btn.visit{flex:1;background:var(--ok);color:#fff}
+  .btn.visit.done{background:var(--line);color:var(--ink)}
+  .btn.del{color:var(--bad)}
+  </style>
+  <div id="map"></div>
+  <div id="maperr" hidden></div>
+  <div id="mapmsg" hidden></div>
+  <div class="statusfade"></div>
+  <header class="mtop">
+    <button class="ib" id="bback" aria-label="Back to routes"><span data-ic="back"></span></button>
+    <div class="mt"><b id="rname"></b><span id="rprog"></span><span class="bar"><i id="rbar"></i></span></div>
+    <button class="ib" id="bopt" aria-label="Map options"><span data-ic="filter"></span></button>
+  </header>
+  <div class="mctl">
+    <button class="fab" id="bcomp" aria-label="Rotate map back to north"></button>
+    <button class="fab" id="bgps" aria-label="Show my location"><span data-ic="gps"></span></button>
+    <button class="fab" id="bfit" aria-label="Show all stops"><span data-ic="fit"></span></button>
+  </div>
+  <div class="mbot">
+    <button class="pill pri" id="blist"><span data-ic="list"></span><span id="blistt">Stops</span></button>
+    <button class="pill" id="badd"><span data-ic="plus"></span>Add stop</button>
+    <button class="pill" id="bimp"><span data-ic="file"></span>Import</button>
+  </div>
+  <div id="stopcard" class="stopcard" hidden></div>
+</section>
+
+<nav class="tabs">
+  <button data-v="routes"><span data-ic="route"></span>Routes</button>
+  <button data-v="team" hidden><span data-ic="team"></span>Team</button>
+  <button data-v="addr"><span data-ic="book"></span>Address list</button>
+</nav>
+
+<style>
+.scrim{position:fixed;inset:0;background:rgba(8,20,25,.45);z-index:30;opacity:0;transition:opacity .2s}
+.scrim.up{opacity:1}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--card);border-radius:22px 22px 0 0;max-height:88vh;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;padding-bottom:var(--b);max-width:640px;margin:0 auto;box-shadow:var(--sh)}
+.sheet.up{transform:none}
+.sheet.tall{height:84vh}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 2px;flex:none}
+#sheetbody{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 16px 16px;display:flex;flex-direction:column;flex:1;min-height:0}
+.sheet.tall #sheetbody{overflow:hidden}
+.sh-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.sh-t{font-size:20px;font-weight:800;margin:6px 0 8px;overflow-wrap:anywhere}
+.sh-p{margin:-4px 0 4px}
+.sh-s{margin:0 0 8px;color:var(--mute);font-size:13px}
+.act{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:0 4px;font-size:17px;font-weight:600;border-bottom:1px solid var(--line);text-align:left;flex:none}
+.act svg{width:22px;height:22px;color:var(--mute)}
+.act.bad,.act.bad svg{color:var(--bad)}
+.lbl{font-size:13px;font-weight:800;color:var(--mute);margin:14px 0 4px;flex:none}
+.tg{display:flex;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid var(--line);font-weight:600;flex:none}
+.tg span{flex:1}
+.tg small{color:var(--mute);font-size:14px}
+.sw2{-webkit-appearance:none;appearance:none;width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none;margin:0;transition:background .15s;cursor:pointer}
+.sw2::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.sw2:checked{background:var(--ok)}
+.sw2:checked::after{transform:translateX(20px)}
+.seg{display:flex;background:var(--line);border-radius:12px;padding:3px;gap:3px;flex:none}
+.seg button{flex:1;height:38px;border-radius:9px;font-weight:700;font-size:14px;color:var(--mute);white-space:nowrap}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.sortrow{display:flex;align-items:center;gap:10px;margin:8px 0 4px;font-size:13px;font-weight:800;color:var(--mute);flex:none}
+.sortrow .seg{flex:1}
+.sortrow .seg button{height:32px;font-size:13px}
+.sl{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:6px -4px 0;padding:0 4px}
+.si{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line)}
+.si .tx b{display:block;font-size:16px;overflow-wrap:anywhere}
+.si .tx span{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si .ds{font-size:13px;font-weight:700;color:var(--mute);flex:none}
+.si.v .tx b{text-decoration:line-through;color:var(--mute)}
+.si.hid{opacity:.5}
+.si .ck{color:var(--ok)}
+.si .ck svg{width:20px;height:20px}
+.pinic svg{width:22px;height:22px}
+.si:disabled{opacity:.6;cursor:default}
+.si .tag{font-size:12px;font-weight:800;color:var(--ok);flex:none}
+.si .cb{display:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);flex:none;place-items:center;color:transparent}
+.si .cb svg{width:16px;height:16px}
+.sl.picking .si .cb{display:grid}
+.sl.picking .si.on{background:rgba(214,18,126,.08)}
+.sl.picking .si.on .cb{background:var(--acc);border-color:var(--acc);color:#fff}
+.sl.picking .si.v .tx b{text-decoration:none}
+.hbtns{display:flex;align-items:center;gap:4px}
+.btn.sm{height:38px;padding:0 14px;border-radius:19px;font-size:14px}
+.btn.sm svg{width:17px;height:17px}
+.btn:disabled{opacity:.45;cursor:default}
+.selbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px;flex:none}
+.selbar .hchip{height:34px;padding:0 12px;border-radius:17px;border:1.5px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.selbar .hchip i{width:11px;height:11px;border-radius:50%}
+.selbar .hchip.on{border-color:var(--acc);color:var(--acc)}
+.actbar{display:flex;gap:8px;padding-top:10px;margin-top:4px;border-top:1px solid var(--line);flex:none}
+.actbar .btn{flex:1}
+.act small{color:var(--mute);font-size:14px;font-weight:600;margin-left:auto;padding-right:4px}
+.cpick{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px;flex:none}
+.cpick button{height:36px;padding:0 12px 0 8px;border-radius:18px;border:2px solid var(--line);display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700}
+.cpick button i{width:16px;height:16px;border-radius:50%}
+.cpick button.on{border-color:var(--ink)}
+.dlg{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(8,20,25,.5);padding:20px}
+.dlgbox{background:var(--card);border-radius:20px;padding:20px;width:100%;max-width:420px;box-shadow:var(--sh);max-height:85vh;overflow:auto}
+.dlgbox h3{margin:0 0 8px;font-size:21px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}
+.dlgbox p{margin:0 0 16px;color:var(--mute)}
+.dlgbox .row{display:flex;gap:10px;margin-top:6px}
+.dlgbox .row .btn{flex:1}
+label.f{display:block;font-size:14px;font-weight:800;margin:0 0 4px}
+label.f input{display:block;width:100%;margin-top:6px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.fh{display:block;font-size:13px;color:var(--mute);min-height:18px;margin-bottom:8px}
+.fh.err{color:var(--bad);font-weight:700}
+.rep{display:flex;flex-direction:column;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rep b{overflow-wrap:anywhere}
+.rep span{color:var(--mute)}
+.rep.bad b{color:var(--bad)}
+.busy{display:flex;align-items:center;gap:14px;font-weight:700}
+.spin{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 76px);z-index:50;background:#13242e;color:#fff;border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;box-shadow:var(--sh);font-size:15px;width:max-content;max-width:calc(100vw - 24px);min-height:46px}
+.toast button{color:#ff8fc8;font-weight:800;padding:8px 10px;flex:none}
+.band{position:relative}
+.acct{position:absolute;top:calc(var(--t) + 14px);right:14px;height:34px;padding:0 12px 0 10px;border-radius:17px;background:rgba(191,227,238,.16);color:#fff;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;max-width:58vw}
+.acct i{width:9px;height:9px;border-radius:50%;background:#9fb3bb;flex:none}
+.acct.ok i{background:#3ddc84}.acct.wait i{background:#f5b301}.acct.bad i{background:#ff6b6b}
+.acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linkbox{font-size:13px;line-height:1.4;word-break:break-all;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;-webkit-user-select:all;user-select:all;max-height:120px;overflow:auto}
+label.f select{display:block;width:100%;margin-top:6px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-size:16px}
+#mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:var(--mute);z-index:3;background:var(--bg);font-weight:700}
+.owner{display:inline-block;font-size:12px;font-weight:800;color:var(--acc);margin-right:6px}
+/* computer and tablet layout */
+@media (min-width:900px){
+  .tabs{top:0;bottom:0;right:auto;width:96px;flex-direction:column;justify-content:flex-start;gap:6px;padding:calc(var(--t) + 18px) 0 0;border-top:0;border-right:1px solid var(--line)}
+  .tabs button{flex:none;min-height:74px}
+  #v-routes,#v-addr,#v-team{left:96px}
+  .band{padding-left:max(28px,calc((100% - 1120px)/2));padding-right:max(28px,calc((100% - 1120px)/2))}
+  .acct{right:max(28px,calc((100% - 1120px)/2))}
+  .scroll-y{padding:20px max(28px,calc((100% - 1120px)/2)) 40px}
+  #routelist,#teamlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;align-items:start}
+  #routelist .rc,#teamlist .hc{margin-bottom:0}
+  #routelist .empty-st,#teamlist .empty-st{grid-column:1/-1}
+  .sheet{left:auto;right:0;top:0;bottom:0;width:440px;max-width:none;max-height:none;border-radius:22px 0 0 22px;transform:translateX(105%);padding-top:var(--t)}
+  .sheet.tall{height:auto}
+  .grab{visibility:hidden}
+  .stopcard{left:16px;right:auto;width:430px;bottom:16px;margin:0}
+  .mbot{left:16px;right:auto;width:460px;margin:0}
+  .toast{bottom:28px}
+  .rc-open:hover,.hr .ro:hover,.act:hover,.si:hover{background:rgba(127,127,127,.07)}
+}
+body.mapmode .toast{bottom:auto;top:calc(var(--t) + 80px);left:10px;transform:none;max-width:calc(100vw - 80px)}
+</style>
+<div id="scrim" class="scrim" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetbody"></div></div>
+<div id="dlg" class="dlg" hidden><div class="dlgbox" id="dlgbox" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" hidden role="status"></div>
+<input type="file" id="filepick" multiple accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>
+{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const keyOf=n=>String(n??'').trim().replace(/\s+/g,' ').toLowerCase();
+const KEY='routemap.v1';
+const XLSX_URL='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const STYLES={streets:'https://tiles.openfreemap.org/styles/liberty',light:'https://tiles.openfreemap.org/styles/positron',dark:'https://tiles.openfreemap.org/styles/dark'};
+const RASTER={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap contributors'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef1ec'}},{id:'osm',type:'raster',source:'osm'}]};
+const SG=[103.8198,1.3521];
+const EMPTY={type:'FeatureCollection',features:[]};
+
+/* ---------- icons ---------- */
+const I=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const IC={
+  back:I('<path d="M15 18l-6-6 6-6"/>'),
+  more:I('<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>'),
+  filter:I('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
+  gps:I('<circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/>'),
+  fit:I('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  list:I('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>'),
+  plus:I('<path d="M12 5v14M5 12h14"/>'),
+  file:I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/>'),
+  check:I('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  trash:I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  copy:I('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>'),
+  x:I('<path d="M6 6l12 12M18 6L6 18"/>'),
+  edit:I('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  route:I('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8"/>'),
+  book:I('<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12"/><circle cx="12" cy="9" r="2"/>'),
+  nav:I('<path d="M3 11l18-8-8 18-2-8z"/>'),
+  pin:I('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  search:I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
+  reset:I('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
+  download:I('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  next:I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  map:I('<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'),
+  team:I('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16.5 14.4c2.3.3 3.9 2 4.5 4.6"/>'),
+  give:I('<path d="M4 12h12M12 6l6 6-6 6"/><circle cx="20" cy="12" r="1.2" fill="currentColor"/>')
+};
+const COMPASS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l3.4 9.5H8.6z" fill="#d6127e"/><path d="M12 21.5L8.6 12h6.8z" fill="currentColor" opacity=".4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
+$$('[data-ic]').forEach(e=>e.outerHTML=IC[e.dataset.ic]);
+$('#bcomp').innerHTML=COMPASS;
+
+/* ---------- colours ---------- */
+const PALETTE=[['Blue','#1e6fe0'],['Purple','#7b3fc4'],['Gold','#c99a06'],['Orange','#ef7d00'],['Brown','#8a5a2b'],['Red','#d62f2f'],['Green','#1d9a4b'],['Pink','#e2489a'],['Teal','#0e8a83'],['Black','#2b3238']];
+const HEX={yellow:'#e8c300',grey:'#7c8a92',gray:'#7c8a92',white:'#f2f2f2',cyan:'#0aa5b8',navy:'#1d3478',maroon:'#7d1d2c',lime:'#7cb518',magenta:'#c2187a',violet:'#8f4ad8',lightblue:'#5aaef0',darkblue:'#163f99',darkgreen:'#0f6b34',lightgreen:'#6cc070',silver:'#a9b3b8',beige:'#cdb891',olive:'#7a7a1e',indigo:'#3f3fb0',turquoise:'#1fb5a8',salmon:'#f08a73',skyblue:'#4fb3ea',darkred:'#9b1c1c',lavender:'#a98be0',golden:'#c99a06'};
+PALETTE.forEach(([n,h])=>HEX[n.toLowerCase()]=h);
+const tc=s=>s.toLowerCase().replace(/(^|\s)[a-z]/g,c=>c.toUpperCase());
+let cctx=null;
+function normColor(raw){
+  const s=String(raw??'').trim();
+  if(!s) return {label:'Blue',hex:HEX.blue};
+  const k=s.toLowerCase().replace(/[\s_-]+/g,'');
+  if(HEX[k]) return {label:tc(s.replace(/[_-]+/g,' ').replace(/\s+/g,' ')),hex:HEX[k]};
+  if(/^#?[0-9a-f]{6}$/i.test(s)){const h=('#'+s.replace('#','')).toLowerCase();return {label:h.toUpperCase(),hex:h}}
+  cctx=cctx||document.createElement('canvas').getContext('2d');
+  cctx.fillStyle='#010203';cctx.fillStyle=s;
+  const v=String(cctx.fillStyle);
+  if(v!=='#010203'&&/^#[0-9a-f]{6}$/i.test(v)) return {label:tc(s),hex:v.toLowerCase()};
+  return {label:'Blue',hex:HEX.blue};
+}
+function colorCounts(stops){
+  const m=new Map();
+  for(const s of stops){const c=m.get(s.color)||{label:s.color,hex:s.hex,n:0};c.n++;m.set(s.color,c)}
+  return [...m.values()].sort((a,b)=>b.n-a.n);
+}
+
+/* ---------- storage ---------- */
+let S=null;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+if(!S||!Array.isArray(S.routes)||!S.addr||typeof S.addr!=='object') S={routes:[],addr:{}};
+S.style=S.style||'streets';
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save on this phone (storage full or blocked)');return false}}
+function save(){commitAll();const ok=persist();schedulePush();return ok}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
+
+/* ---------- small helpers ---------- */
+const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[^\d.eE+-]/g,''));
+const fmtDate=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+function fmtTime(t){if(!t)return'';const d=new Date(t),n=new Date();const tm=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===n.toDateString()?tm:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', '+tm}
+function hav(a,b){const R=6371e3,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lng-a.lng)*t,x=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const fmtDist=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?1:0)+' km';
+const gUrl=s=>`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=driving`;
+const wUrl=s=>`https://waze.com/ul?ll=${s.lat},${s.lng}&navigate=yes`;
+const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'});
+function parseCoords(t){
+  t=String(t||'').trim();if(!t)return null;
+  try{t=decodeURIComponent(t)}catch(e){}
+  const m=t.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||t.match(/[?&](?:q|ll|query|destination|daddr)=(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)/)||t.match(/(-?\d{1,3}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)/);
+  if(!m)return null;
+  let lat=+m[1],lng=+m[2];
+  if(Math.abs(lat)>90&&Math.abs(lng)<=90)[lat,lng]=[lng,lat];
+  if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return null;
+  return {lat,lng};
+}
+
+/* ---------- toast, dialogs, sheets ---------- */
+let tT=null;
+function toast(msg,undo){
+  const t=$('#toast');t.innerHTML='<span></span>'+(undo?'<button type="button">Undo</button>':'');
+  t.firstChild.textContent=msg;t.hidden=false;
+  if(undo)$('button',t).onclick=()=>{t.hidden=true;undo()};
+  clearTimeout(tT);tT=setTimeout(()=>t.hidden=true,undo?6000:3000);
+}
+function openDlg(html){$('#dlgbox').innerHTML=html;$('#dlg').hidden=false}
+function closeDlg(){$('#dlg').hidden=true;$('#dlgbox').innerHTML=''}
+function busy(msg){openDlg(`<div class="busy"><span class="spin"></span><span>${esc(msg)}</span></div>`)}
+function confirmBox({title,text,ok='Delete',danger=true}){
+  return new Promise(res=>{
+    openDlg(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button type="button" class="btn ${danger?'danger':'pri'}" data-r="1">${esc(ok)}</button></div>`);
+    $$('#dlgbox [data-r]').forEach(b=>b.onclick=()=>{closeDlg();res(b.dataset.r==='1')});
+  });
+}
+function infoBox(title,body,isHtml){
+  return new Promise(res=>{
+    openDlg(`<h3>${esc(title)}</h3>${isHtml?body:`<p>${esc(body)}</p>`}<div class="row"><button type="button" class="btn pri" data-r="1">OK</button></div>`);
+    $('#dlgbox [data-r]').onclick=()=>{closeDlg();res()};
+  });
+}
+function formBox({title,fields,ok='Save',note}){
+  return new Promise(res=>{
+    openDlg(`<h3>${esc(title)}</h3>${note?`<p>${esc(note)}</p>`:''}<form id="ff" novalidate>${fields.map(f=>`<label class="f">${esc(f.label)}<input id="f-${f.id}" value="${esc(f.value||'')}" placeholder="${esc(f.ph||'')}" autocomplete="off" autocorrect="off" spellcheck="false" ${f.mode?`inputmode="${f.mode}"`:''}></label><small class="fh" id="h-${f.id}">${esc(f.hint||'')}</small>`).join('')}<div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button class="btn pri" type="submit">${esc(ok)}</button></div></form>`);
+    const form=$('#ff');
+    fields.forEach(f=>{if(f.live){const i=$('#f-'+f.id),h=$('#h-'+f.id);const u=()=>{h.textContent=f.live(i.value)||f.hint||'';h.classList.remove('err')};i.addEventListener('input',u);u()}});
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const v={};fields.forEach(f=>v[f.id]=$('#f-'+f.id).value.trim());
+      let bad=false;
+      for(const f of fields){const h=$('#h-'+f.id);const m=f.check&&f.check(v[f.id],v);if(m){h.textContent=m;h.classList.add('err');bad=true}}
+      if(bad)return;
+      closeDlg();res(v);
+    };
+    $('[data-r="0"]',form).onclick=()=>{closeDlg();res(null)};
+  });
+}
+let shTok=0;
+function openSheet(html,opt){
+  const sh=$('#sheet'),sc=$('#scrim');shTok++;
+  const bd=$('#sheetbody');bd.onclick=null;bd.onchange=null;bd.innerHTML=html;sh.classList.toggle('tall',!!(opt&&opt.tall));
+  sc.hidden=false;sh.hidden=false;void sh.offsetWidth;sh.classList.add('up');sc.classList.add('up');
+  $('#sheetbody').scrollTop=0;
+  return $('#sheetbody');
+}
+function closeSheet(now){
+  const sh=$('#sheet'),sc=$('#scrim');if(sh.hidden)return;
+  const tok=++shTok;sh.classList.remove('up');sc.classList.remove('up');
+  const f=()=>{if(tok!==shTok)return;sh.hidden=true;sc.hidden=true;$('#sheetbody').innerHTML='';sheetKind=''};
+  now?f():setTimeout(f,220);
+}
+let sheetKind='';
+$('#scrim').onclick=()=>closeSheet();
+$('#sheetbody').addEventListener('click',e=>{if(e.target.closest('[data-a="x"]'))closeSheet()});
+const colorPickHtml=(sel,extra)=>{
+  const list=[...PALETTE];(extra||[]).forEach(c=>{if(!list.some(p=>p[0]===c.label))list.push([c.label,c.hex])});
+  return `<div class="cpick">${list.map(([n,h])=>`<button type="button" data-c="${esc(n)}" data-h="${esc(h)}" class="${n===sel?'on':''}"><i style="background:${esc(h)}"></i>${esc(n)}</button>`).join('')}</div>`;
+};
+
+/* ---------- Excel ---------- */
+let xlsxP=null;
+function loadXLSX(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  return xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src=XLSX_URL;s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;s.remove();rej(new Error('offline'))};document.head.appendChild(s)}));
+}
+function pickFiles(){
+  return new Promise(res=>{const inp=$('#filepick');inp.value='';inp.onchange=()=>res([...inp.files]);inp.oncancel=()=>res([]);inp.click()});
+}
+async function parseFile(X,f){
+  const buf=await f.arrayBuffer();
+  let wb;try{wb=X.read(buf,{type:'array'})}catch(e){throw new Error('This file could not be read as a spreadsheet.')}
+  for(const sn of wb.SheetNames){
+    const aoa=X.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
+    for(let h=0;h<Math.min(aoa.length,15);h++){
+      const hd=(aoa[h]||[]).map(v=>String(v??'').trim().toLowerCase().replace(/[\s_]+/g,' '));
+      const fi=re=>hd.findIndex(v=>re.test(v));
+      const c={name:fi(/^(name|store|store name|store code|code|stop|stop name|outlet|alias)$/),addr:fi(/addr/),lat:fi(/^lat(itude)?$/),lng:fi(/^(lng|lon|long|longitude)$/),col:fi(/^(pin )?colou?r$/)};
+      if(c.name<0||c.lat<0||c.lng<0)continue;
+      const rows=[];let skipped=0;
+      for(const row of aoa.slice(h+1)){
+        if(!row||row.every(v=>v===''||v==null))continue;
+        const name=String(row[c.name]??'').trim();
+        let lat=num(row[c.lat]),lng=num(row[c.lng]);
+        if(Math.abs(lat)>90&&Math.abs(lng)<=90)[lat,lng]=[lng,lat];
+        if(!name||!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0)){skipped++;continue}
+        rows.push({name,address:c.addr>=0?String(row[c.addr]??'').trim():'',lat,lng,color:c.col>=0?row[c.col]:''});
+      }
+      return {rows,skipped};
+    }
+  }
+  throw new Error('Could not find the name, latitude and longitude columns.');
+}
+async function importFiles(files,r){
+  if(!files||!files.length)return;
+  if(r&&!ready(r))return;
+  busy(files.length>1?`Reading ${files.length} files…`:'Reading file…');
+  let X;
+  try{X=await loadXLSX()}catch(e){closeDlg();await infoBox('Could not open the Excel reader','Check your internet connection and try again.');return}
+  const rep=[];
+  for(const f of files){
+    try{
+      const {rows,skipped}=await parseFile(X,f);
+      let add=0,upd=0,an=0,ar=0;
+      const idx=new Map(r?r.stops.map(s=>[s.key,s]):[]);
+      const now=Date.now();
+      for(const x of rows){
+        const k=keyOf(x.name);
+        if(S.addr[k])ar++;else an++;
+        S.addr[k]={name:x.name,address:x.address,lat:x.lat,lng:x.lng,updated:now};
+        if(r){
+          const c=normColor(x.color),ex=idx.get(k);
+          if(ex){Object.assign(ex,{name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex});upd++}
+          else{const s={id:uid(),key:k,name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex,visited:false,vt:null};r.stops.push(s);idx.set(k,s);add++}
+        }
+      }
+      rep.push({f:f.name,ok:1,n:rows.length,add,upd,an,ar,skipped});
+    }catch(e){rep.push({f:f.name,ok:0,err:e.message||String(e)})}
+  }
+  save();closeDlg();
+  if(curView==='map')refreshMap();
+  if(curView==='addr')renderAddr();
+  if(curView==='routes')renderRoutes();
+  const html=rep.map(x=>x.ok?`<div class="rep"><b>${esc(x.f)}</b><span>${x.n} stops read${x.skipped?` · ${x.skipped} rows skipped (no name or coordinates)`:''}</span>${r?`<span>Route: ${x.add} added${x.upd?`, ${x.upd} updated`:''}</span>`:''}<span>Address list: ${x.an} new${x.ar?`, ${x.ar} replaced`:''}</span></div>`:`<div class="rep bad"><b>${esc(x.f)}</b><span>${esc(x.err)}</span></div>`).join('');
+  await infoBox(r?`Imported into ${r.name}`:'Imported to address list',html,true);
+  if(r&&curView==='map'&&curId===r.id)fitAll();
+}
+
+/* ---------- views ---------- */
+let curView='',curId=null;
+const cur=()=>S.routes.find(r=>r.id===curId)||null;
+function go(h){if(location.hash.slice(1)!==h)history.pushState(null,'',h?'#'+h:location.pathname+location.search);route()}
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('join=')){
+    history.replaceState(null,'',location.pathname+location.search+(S.last?'#'+S.last:''));
+    const o=parseJoin(h);route();
+    if(o)doJoin(o);else infoBox('Link not recognised','This join link looks incomplete. Ask your admin to send it again.');
+    return;
+  }
+  closeSheet(true);closeDlg();
+  if(h.startsWith('route-')&&S.routes.some(r=>r.id===h.slice(6))){curId=h.slice(6);show('map')}
+  else if(h==='addresses')show('addr');
+  else if(h==='team'&&isAdmin())show('team');
+  else show('routes');
+  S.last=curView==='map'?'route-'+curId:curView==='addr'?'addresses':curView==='team'?'team':'';persist();
+}
+function show(v){
+  const was=curView;curView=v;
+  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+  document.body.classList.toggle('mapmode',v==='map');
+  $$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v!=='map'){closeCard();if(was==='map')pauseGps()}
+  if(v==='routes')renderRoutes();
+  if(v==='addr')renderAddr();
+  if(v==='team')renderTeam();
+  if(v==='map')enterMap();
+  setSync();
+  if(teamOn()&&was!==v)startPolling();
+}
+addEventListener('hashchange',route);
+$$('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v==='addr'?'addresses':b.dataset.v==='team'?'team':''));
+document.addEventListener('click',e=>{if(e.target.closest('.acct'))openAccount()});
+
+/* ---------- routes page ---------- */
+const EMPTY_ART=`<svg viewBox="0 0 220 120" aria-hidden="true"><path d="M20 98 C 70 98, 60 40, 110 52 S 170 92, 200 26" fill="none" stroke="#d6127e" stroke-width="3" stroke-dasharray="7 7" stroke-linecap="round"/><g><path d="M20 98l-9-15a10 10 0 1 1 18 0z" fill="#1e6fe0"/><circle cx="20" cy="78" r="3.6" fill="#fff"/></g><g><path d="M110 52l-9-15a10 10 0 1 1 18 0z" fill="#c99a06"/><circle cx="110" cy="32" r="3.6" fill="#fff"/></g><g><path d="M200 26l-9-15a10 10 0 1 1 18 0z" fill="#7b3fc4"/><circle cx="200" cy="6" r="3.6" fill="#fff"/></g></svg>`;
+function renderRoutes(){
+  const rs=myRoutes(),n=rs.reduce((a,r)=>a+cnt(r).n,0);
+  $('#rsub').textContent=rs.length?`${rs.length} route${rs.length>1?'s':''} · ${n} stops`:'Your delivery routes';
+  const el=$('#routelist');
+  if(!rs.length){
+    el.innerHTML=`<div class="empty-st">${EMPTY_ART}<h2>No routes yet</h2><p>Create a route, then import your Excel route list with name, address, latitude, longitude and Color columns.</p><button class="btn pri" data-act="new">${IC.plus}New route</button></div>`;
+    return;
+  }
+  el.innerHTML=rs.map(r=>{
+    const {n:t,v}=cnt(r),p=t?v/t*100:0;
+    return `<article class="rc" data-id="${esc(r.id)}"><button class="rc-open" data-act="open"><span class="rc-name">${esc(r.name)}</span><span class="rc-sub">${t} stops · ${v} visited · ${esc(fmtDate(r.created))}</span><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span><span class="chips">${colorCounts(r.stops).map(c=>`<span class="cdot"><i style="background:${esc(c.hex)}"></i>${esc(c.label)} ${c.n}</span>`).join('')}</span></button><button class="ib more" data-act="more" aria-label="Route options">${IC.more}</button></article>`;
+  }).join('');
+}
+$('#routelist').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  if(b.dataset.act==='new')return newRoute();
+  const id=b.closest('.rc').dataset.id;
+  if(b.dataset.act==='open')go('route-'+id);else routeMenu(id);
+});
+$('#bnew').onclick=()=>newRoute();
+function newRoute(ownerPre){
+  const def='Route '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const owners=isAdmin()?[{id:myId(),name:'Me ('+S.acct.me.name+')'},...helpers().filter(u=>u.status==='active')]:[];
+  const pre=typeof ownerPre==='string'?ownerPre:myId();
+  openDlg(`<h3>New route</h3><form id="nf" novalidate><label class="f">Route name<input id="nr-n" value="${esc(def)}" autocomplete="off" autocorrect="off" spellcheck="false"></label><small class="fh"></small>${owners.length?`<label class="f">Route for<select id="nr-o">${owners.map(u=>`<option value="${esc(u.id)}" ${u.id===pre?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label><small class="fh">Helpers only see routes that are given to them.</small>`:''}<button type="button" class="btn ghost wide" id="nr-f">${IC.file}<span>Choose Excel files (optional)</span></button><small class="fh" id="nr-fl">You can also import more files later.</small><div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button class="btn pri" type="submit">Create</button></div></form>`);
+  let files=[],touched=false;
+  $('#nr-n').oninput=()=>touched=true;
+  $('#nr-f').onclick=async()=>{const fs=await pickFiles();if(!fs.length)return;files=fs;$('#nr-fl').textContent=fs.map(f=>f.name).join(', ');if(!touched)$('#nr-n').value=fs[0].name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').trim()};
+  $('#nf [data-r="0"]').onclick=closeDlg;
+  $('#nf').onsubmit=async e=>{
+    e.preventDefault();
+    const r={id:uid(),name:$('#nr-n').value.trim()||def,created:Date.now(),stops:[],hidden:[],hideVisited:false};
+    if(teamOn())r.owner=$('#nr-o')?$('#nr-o').value:myId();
+    S.routes.unshift(r);save();closeDlg();
+    if(files.length)await importFiles(files,r);
+    go('route-'+r.id);
+  };
+}
+function routeMenu(id){
+  const r=S.routes.find(x=>x.id===id);if(!r)return;
+  const b=openSheet(`<div class="sh-t"></div><button class="act" data-a="open">${IC.map}Open map</button><button class="act" data-a="imp">${IC.file}Import Excel files into this route</button><button class="act" data-a="xfer">${IC.next}Copy or move stops…</button>${isAdmin()?`<button class="act" data-a="give">${IC.give}Give this route to a helper…</button>`:''}<button class="act" data-a="exp">${IC.download}Export to Excel</button><button class="act" data-a="ren">${IC.edit}Rename</button><button class="act" data-a="clr">${IC.reset}Clear all visited marks</button><button class="act bad" data-a="del">${IC.trash}Delete route</button>`);
+  $('.sh-t',b).textContent=r.name;
+  b.onclick=e=>{
+    const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+    closeSheet(true);b.onclick=null;
+    if(r.lite&&['imp','xfer','clr'].includes(a)){go('route-'+id);return toast('Loading the route first…')}
+    if(a==='open')go('route-'+id);
+    if(a==='give')giveRoute(r);
+    if(a==='exp')exportRoutes([r]);
+    if(a==='xfer'){go('route-'+id);setTimeout(()=>{if(curView==='map'&&curId===id)openList(true)},400)}
+    if(a==='imp')pickFiles().then(fs=>importFiles(fs,r));
+    if(a==='ren')renameRoute(r);
+    if(a==='clr')clearVisited(r);
+    if(a==='del')deleteRoute(r);
+  };
+}
+async function renameRoute(r){
+  const v=await formBox({title:'Rename route',fields:[{id:'n',label:'Route name',value:r.name,check:x=>x?'':'Enter a name'}]});
+  if(!v)return;r.name=v.n;save();curView==='map'?updateTop():renderRoutes();
+}
+async function giveRoute(r){
+  const opts=[{id:myId(),name:'Me ('+S.acct.me.name+')'},...helpers().filter(u=>u.status==='active')];
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">Give route to…</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s"></p>${opts.map(u=>`<button class="act" data-u="${esc(u.id)}">${IC.team}<span class="tx"></span>${u.id===r.owner?'<small>now</small>':''}</button>`).join('')}`);
+  $('.sh-s',b).textContent=r.name;
+  $$('[data-u] .tx',b).forEach((t,i)=>t.textContent=opts[i].name);
+  b.onclick=e=>{
+    const x=e.target.closest('[data-u]');if(!x)return;
+    closeSheet(true);
+    if(x.dataset.u===r.owner)return;
+    r.owner=x.dataset.u;save();
+    if(curView==='map'){updateTop()}else if(curView==='team')renderTeam();else renderRoutes();
+    toast(`${r.name} given to ${uname(r.owner)}`);
+  };
+}
+async function clearVisited(r){
+  if(!ready(r))return;
+  const n=r.stops.filter(s=>s.visited).length;
+  if(!n)return toast('No stops are marked visited');
+  if(!await confirmBox({title:'Clear visited marks?',text:`${n} visited stop${n>1?'s':''} in “${r.name}” will be marked as not visited.`,ok:'Clear marks',danger:false}))return;
+  r.stops.forEach(s=>{s.visited=false;s.vt=null});save();
+  curView==='map'?(refreshMap(),closeCard()):renderRoutes();
+}
+async function deleteRoute(r){
+  const tm=teamOn()&&r.srv?(r.owner&&r.owner!==myId()?` It is also removed from ${uname(r.owner)}’s phone.`:' It is also removed from the team.'):'';
+  if(!await confirmBox({title:'Delete this route?',text:`“${r.name}” and its ${cnt(r).n} stops will be deleted. Your address list is kept.${tm}`,ok:'Delete route'}))return;
+  S.routes=S.routes.filter(x=>x!==r);save();
+  if(curView==='map')go(r.owner&&r.owner!==myId()&&isAdmin()?'team':'');else if(curView==='team')renderTeam();else renderRoutes();
+  toast('Route deleted');
+}
+
+/* ---------- address list page ---------- */
+const addrArr=()=>Object.entries(S.addr).map(([k,a])=>({k,...a})).sort(byName);
+function renderAddr(){
+  const q=keyOf($('#aq').value),all=addrArr();
+  $('#acount').textContent=`${all.length} store${all.length===1?'':'s'} saved`;
+  const xs=q?all.filter(a=>keyOf(a.name).includes(q)||keyOf(a.address).includes(q)):all;
+  $('#alist').innerHTML=xs.length?xs.map(a=>`<button class="ai" data-k="${esc(a.k)}"><span class="pinic">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address||`${a.lat}, ${a.lng}`)}</span></span></button>`).join(''):`<p class="empty">${all.length?'No matches.':'No addresses yet. Import an Excel route list or add one by hand.'}</p>`;
+}
+$('#aq').addEventListener('input',renderAddr);
+$('#alist').addEventListener('click',e=>{const b=e.target.closest('.ai');if(b)addrMenu(b.dataset.k)});
+$('#baddnew').onclick=()=>editAddr(null);
+$('#baimp').onclick=()=>pickFiles().then(fs=>importFiles(fs,null));
+$('#baexp').onclick=exportAddr;
+function addrMenu(k){
+  const a=S.addr[k];if(!a)return;
+  const b=openSheet(`<div class="sh-t"></div><p class="sh-p"></p><p class="sh-s">${a.lat.toFixed(6)}, ${a.lng.toFixed(6)} · updated ${esc(fmtDate(a.updated))}</p><button class="act" data-a="add">${IC.plus}Add to a route</button><a class="act" href="${gUrl(a)}" target="_blank" rel="noopener">${IC.nav}Open in Google Maps</a><button class="act" data-a="edit">${IC.edit}Edit</button><button class="act bad" data-a="del">${IC.trash}Delete from address list</button>`);
+  $('.sh-t',b).textContent=a.name;$('.sh-p',b).textContent=a.address||'No address';
+  b.onclick=async e=>{
+    const x=e.target.closest('[data-a]')?.dataset.a;if(!x)return;
+    b.onclick=null;
+    if(x==='add')return addToRouteSheet(k);
+    closeSheet(true);
+    if(x==='edit')editAddr(k);
+    if(x==='del'&&await confirmBox({title:'Delete this address?',text:`${a.name} will be removed from the address list. Stops already in routes are not changed.`,ok:'Delete'})){delete S.addr[k];save();renderAddr();toast('Address deleted',()=>{S.addr[k]=a;save();renderAddr()})}
+  };
+}
+let addColor='Blue';
+function addToRouteSheet(k){
+  const a=S.addr[k];if(!a)return;
+  const gs=routeGroups(null),any=gs.some(g=>g.routes.length);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">Add to a route</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s"></p><div class="lbl">Pin colour</div>${colorPickHtml(addColor)}${any?groupsHtml(gs,false):'<p class="empty">No routes yet. Create one on the Routes tab first.</p>'}`);
+  $('.sh-s',b).textContent=a.name+' · '+(a.address||'');
+  fillGroupNames(b);
+  b.onclick=e=>{
+    const c=e.target.closest('[data-c]');
+    if(c){addColor=c.dataset.c;$$('.cpick button',b).forEach(x=>x.classList.toggle('on',x===c));return}
+    const rb=e.target.closest('[data-r]');if(!rb)return;
+    const r=S.routes.find(x=>x.id===rb.dataset.r);if(!r)return;
+    const res=addStop(r,k,addColor);closeSheet();
+    toast(res?`${a.name} added to ${r.name}`:`${a.name} is already in ${r.name}`);
+  };
+}
+function addStop(r,k,color){
+  const a=S.addr[k];if(!a||r.stops.some(s=>s.key===k))return null;
+  const c=normColor(color);
+  const s={id:uid(),key:k,name:a.name,address:a.address,lat:a.lat,lng:a.lng,color:c.label,hex:c.hex,visited:false,vt:null};
+  r.stops.push(s);save();return s;
+}
+async function editAddr(k,thenAddTo){
+  const a=k?S.addr[k]:null;
+  const v=await formBox({
+    title:a?'Edit address':'New address',ok:'Save',
+    note:a?null:'Tip: in Google Maps, press and hold on the spot and copy the coordinates, or paste a Google Maps link.',
+    fields:[
+      {id:'n',label:'Name (store code)',value:a?a.name:'',check:x=>x?'':'Enter a name'},
+      {id:'ad',label:'Address',value:a?a.address:''},
+      {id:'c',label:'Coordinates (latitude, longitude)',value:a?`${a.lat}, ${a.lng}`:'',ph:'1.286145, 103.827342',mode:'text',live:x=>{const p=parseCoords(x);return x?(p?`Reads as ${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`:'Not recognised yet'):''},check:x=>parseCoords(x)?'':'Enter coordinates like 1.2861, 103.8273'}
+    ]});
+  if(!v)return;
+  const nk=keyOf(v.n),p=parseCoords(v.c);
+  if(nk!==k&&S.addr[nk]&&!await confirmBox({title:'Replace existing store?',text:`${S.addr[nk].name} is already in the address list. Replace its details?`,ok:'Replace',danger:false}))return;
+  if(k&&nk!==k)delete S.addr[k];
+  S.addr[nk]={name:v.n,address:v.ad,lat:p.lat,lng:p.lng,updated:Date.now()};
+  save();
+  if(thenAddTo){const s=addStop(thenAddTo,nk,addColor);refreshMap();if(s){toast(`${v.n} added`);openStop(s.id,true)}else toast(`${v.n} is already in this route`)}
+  else{renderAddr();toast(a?'Address updated':'Address saved')}
+}
+async function exportAddr(){
+  const all=addrArr();if(!all.length)return toast('The address list is empty');
+  let X;try{X=await loadXLSX()}catch(e){return infoBox('Could not open the Excel tools','Check your internet connection and try again.')}
+  const ws=X.utils.json_to_sheet(all.map(a=>({name:a.name,address:a.address,latitude:a.lat,longitude:a.lng,Color:'Blue'})),{header:['name','address','latitude','longitude','Color']});
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Address list');
+  const d=new Date();
+  try{X.writeFile(wb,`Address_list_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.xlsx`)}catch(e){toast('Export is not available here')}
+}
+
+/* ---------- map ---------- */
+let map=null,needFit=false,gotStyle=false,fellBack=false,selId=null;
+function showMapMsg(t){const m=$('#mapmsg');m.textContent=t;m.hidden=false}
+function hideMapMsg(){$('#mapmsg').hidden=true}
+function enterMap(){
+  const r=cur();if(!r)return go('');
+  updateTop();closeCard();hideMapMsg();
+  if(!map){initMap();}
+  else{map.resize();refreshMap();fitAll(true)}
+  if(S.gps)startGps();
+  if(r.lite){
+    showMapMsg('Loading route…');want.add(r.id);
+    sync().then(()=>{const x=cur();if(curView!=='map'||!x||x.id!==r.id)return;if(x.lite)showMapMsg('Could not load this route. Check your internet connection and try again.');else{hideMapMsg();refreshMap();fitAll(true)}});
+  }
+}
+function initMap(){
+  if(!window.maplibregl){const e=$('#maperr');e.hidden=false;e.innerHTML='<div><b>The map could not load.</b><br>Check your internet connection, then close and reopen the app. Your routes are saved.</div>';return}
+  needFit=true;gotStyle=false;
+  map=new maplibregl.Map({container:'map',style:STYLES[S.style]||STYLES.streets,center:SG,zoom:10.6,attributionControl:{compact:true},pitchWithRotate:false,touchPitch:false,maxPitch:0,dragRotate:true,fadeDuration:150});
+  map.touchZoomRotate.enableRotation();
+  const fbT=setTimeout(()=>{if(!gotStyle)fallback()},12000);
+  map.on('style.load',()=>{gotStyle=true;clearTimeout(fbT);addLayers();refreshMap();if(me)setAcc(me);if(needFit){needFit=false;fitAll(true)}});
+  map.on('error',e=>{if(!gotStyle)fallback();else console.warn(e&&e.error)});
+  map.on('styleimagemissing',onMissing);
+  map.on('rotate',updCompass);
+  map.on('click',onMapClick);
+  map.on('dragstart',()=>{if(follow){follow=false;updGps()}});
+  updCompass();
+}
+function fallback(){if(fellBack||!map)return;fellBack=true;gotStyle=false;map.setStyle(RASTER,{diff:false});toast('Using basic map tiles')}
+function setMapStyle(v){if(!map||!STYLES[v])return;S.style=v;save();gotStyle=false;fellBack=false;map.setStyle(STYLES[v],{diff:false})}
+function pinImg(hex,v){
+  const W=30,H=40,R=3,c=document.createElement('canvas');c.width=W*R;c.height=H*R;
+  const g=c.getContext('2d');g.scale(R,R);
+  const cx=15,cy=14,r=11.5;
+  g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=3;g.shadowOffsetY=1;
+  g.beginPath();g.moveTo(cx,38.5);g.arc(cx,cy,r,Math.PI*5/6,Math.PI/6);g.closePath();
+  g.fillStyle=v?'#9aa6ac':hex;g.fill();
+  g.shadowColor='transparent';g.lineWidth=v?2.6:2;g.strokeStyle=v?hex:'#fff';g.stroke();
+  if(v){g.strokeStyle='#fff';g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(cx-5,cy+.2);g.lineTo(cx-1.4,cy+3.8);g.lineTo(cx+5.2,cy-3.6);g.stroke()}
+  else{g.beginPath();g.arc(cx,cy,4.6,0,Math.PI*2);g.fillStyle='#fff';g.fill()}
+  return g.getImageData(0,0,c.width,c.height);
+}
+function onMissing(e){const m=/^pin(v?)-([0-9a-f]{6})$/.exec(e.id);if(!m||map.hasImage(e.id))return;map.addImage(e.id,pinImg('#'+m[2],!!m[1]),{pixelRatio:3})}
+function addLayers(){
+  if(map.getSource('stops'))return;
+  map.addSource('stops',{type:'geojson',data:EMPTY});
+  map.addSource('spots',{type:'geojson',data:EMPTY});
+  map.addSource('sel',{type:'geojson',data:EMPTY});
+  map.addSource('acc',{type:'geojson',data:EMPTY});
+  map.addLayer({id:'acc',type:'fill',source:'acc',paint:{'fill-color':'#1e6fe0','fill-opacity':.12}});
+  map.addLayer({id:'acc-line',type:'line',source:'acc',paint:{'line-color':'#1e6fe0','line-opacity':.45,'line-width':1}});
+  map.addLayer({id:'stops-label',type:'symbol',source:'spots',minzoom:12.5,layout:{'text-field':['get','label'],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,.6],'text-max-width':10,'text-padding':2},paint:{'text-color':'#13242e','text-halo-color':'#ffffff','text-halo-width':1.8}});
+  map.addLayer({id:'spot-dot',type:'circle',source:'spots',filter:['>',['get','n'],1],paint:{'circle-radius':4.5,'circle-color':'#13242e','circle-stroke-color':'#ffffff','circle-stroke-width':2}});
+  map.addLayer({id:'stops-v',type:'symbol',source:'stops',filter:['==',['get','v'],1],layout:{'icon-image':['get','icon'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-size':.85,'icon-offset':offsetExpr(.85)}});
+  map.addLayer({id:'stops-u',type:'symbol',source:'stops',filter:['==',['get','v'],0],layout:{'icon-image':['get','icon'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-offset':offsetExpr(1)}});
+  map.addLayer({id:'sel-dot',type:'circle',source:'sel',paint:{'circle-radius':9,'circle-color':'#d6127e','circle-opacity':.25,'circle-stroke-color':'#d6127e','circle-stroke-width':2}});
+  map.addLayer({id:'sel-pin',type:'symbol',source:'sel',layout:{'icon-image':['get','icon'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':1.3,'icon-offset':offsetExpr(1.3)}});
+}
+const iconOf=s=>(s.visited?'pinv-':'pin-')+s.hex.slice(1);
+/* Stops closer than SAME_M metres count as one spot. Their pins fan out side by side
+   (up to 4 per row, extra rows stack upward); a dark dot marks the true spot. */
+const SAME_M=3,MAXG=16,DX=28,DY=38;
+function slotXY(n,k){const r=Math.floor(k/4),cnt=Math.min(4,n-r*4),c=k%4;return [(c-(cnt-1)/2)*DX,-r*DY]}
+const slotOf=(n,k)=>n<2?0:Math.min(n,MAXG)*100+(k%MAXG);
+function offsetExpr(scale){
+  const e=['match',['get','slot']];
+  for(let n=2;n<=MAXG;n++)for(let k=0;k<n;k++){const [x,y]=slotXY(n,k);e.push(n*100+k,['literal',[x/scale,y/scale]])}
+  e.push(['literal',[0,0]]);return e;
+}
+function groupStops(list){
+  const ord=list.map((_,i)=>i).sort((a,b)=>list[a].lat-list[b].lat);
+  const par=list.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
+  const dLat=SAME_M/111000;
+  for(let a=0;a<ord.length;a++){const i=ord[a];for(let b=a+1;b<ord.length;b++){const j=ord[b];if(list[j].lat-list[i].lat>dLat)break;if(hav(list[i],list[j])<SAME_M)par[find(j)]=find(i)}}
+  const m=new Map();list.forEach((s,i)=>{const k=find(i);if(!m.has(k))m.set(k,[]);m.get(k).push(s)});
+  return [...m.values()];
+}
+let disp=new Map();
+function mapData(r){
+  const hid=new Set(r.hidden||[]);
+  const vis=r.stops.filter(s=>!hid.has(s.color)&&!(r.hideVisited&&s.visited));
+  const stops=[],spots=[],dp=new Map();
+  for(const g of groupStops(vis)){
+    const n=g.length,lng=g.reduce((a,s)=>a+s.lng,0)/n,lat=g.reduce((a,s)=>a+s.lat,0)/n,pt=[lng,lat];
+    g.forEach((s,k)=>{const slot=slotOf(n,k);dp.set(s.id,{pt,slot});stops.push({type:'Feature',geometry:{type:'Point',coordinates:pt},properties:{id:s.id,icon:iconOf(s),v:s.visited?1:0,slot}})});
+    const label=n<=4?g.map(s=>s.name).join('\n'):g.slice(0,3).map(s=>s.name).join('\n')+`\n+${n-3} more`;
+    spots.push({type:'Feature',geometry:{type:'Point',coordinates:pt},properties:{n,label}});
+  }
+  return {stops,spots,dp};
+}
+function refreshMap(){
+  updateTop();
+  const src=map&&map.getSource('stops');if(!src)return;
+  const r=cur(),d=r?mapData(r):{stops:[],spots:[],dp:new Map()};
+  disp=d.dp;
+  src.setData({type:'FeatureCollection',features:d.stops});
+  map.getSource('spots').setData({type:'FeatureCollection',features:d.spots});
+  refreshSel();
+}
+const sameSpot=(r,s)=>r.stops.filter(x=>x!==s&&hav(x,s)<SAME_M);
+const selStop=()=>{const r=cur();return r&&selId?r.stops.find(s=>s.id===selId)||null:null};
+function refreshSel(){
+  const src=map&&map.getSource('sel');if(!src)return;
+  const s=selStop();
+  const d=s&&disp.get(s.id);
+  src.setData(s?{type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:d?d.pt:[s.lng,s.lat]},properties:{id:s.id,icon:iconOf(s),slot:d?d.slot:0}}]}:EMPTY);
+}
+function updateTop(){
+  const r=cur();if(!r)return;
+  const {n,v}=cnt(r);
+  $('#rname').textContent=(teamOn()&&r.owner&&r.owner!==myId()?uname(r.owner)+' · ':'')+r.name;
+  $('#rprog').textContent=`${v} of ${n} visited`;
+  $('#rbar').style.width=(n?v/n*100:0)+'%';
+  $('#blistt').textContent=`Stops (${n-v})`;
+}
+function fitAll(instant){
+  const r=cur();if(!map||!r)return;
+  const pts=mapData(r).spots.map(f=>f.geometry.coordinates);
+  if(!pts.length){map.jumpTo({center:SG,zoom:10.6});return}
+  const b=new maplibregl.LngLatBounds(pts[0],pts[0]);pts.forEach(p=>b.extend(p));
+  const H=map.getContainer().clientHeight,W=map.getContainer().clientWidth;
+  if(H<200||W<200)return;
+  const top=Math.min(($('.mtop').getBoundingClientRect().bottom||70)+48,H/3);
+  map.fitBounds(b,{padding:{top,bottom:Math.min(90,H/4),left:36,right:Math.min(72,W/4)},maxZoom:15.5,bearing:map.getBearing(),duration:instant?0:600});
+}
+function onMapClick(e){
+  const p=e.point;
+  const layers=['stops-u','stops-v'].filter(l=>map.getLayer(l));
+  const fs=map.queryRenderedFeatures([[p.x-12,p.y-12],[p.x+12,p.y+12]],{layers});
+  if(!fs.length)return closeCard();
+  // Pick the pin whose head is nearest the finger (pins at a shared spot sit side by side).
+  let best=null,bd=Infinity;
+  for(const f of fs){
+    const d=disp.get(f.properties.id);if(!d)continue;
+    const q=map.project(d.pt),n=Math.floor(d.slot/100),o=n>1?slotXY(n,d.slot%100):[0,0],sz=f.properties.v?.85:1;
+    const dist=Math.hypot(q.x+o[0]-p.x,q.y+o[1]-26*sz-p.y);
+    if(dist<bd){bd=dist;best=f.properties.id}
+  }
+  openStop(best||fs[0].properties.id);
+}
+function updCompass(){if(!map)return;const b=map.getBearing();$('#bcomp svg').style.transform=`rotate(${-b}deg)`;$('#bcomp').classList.toggle('dim',Math.abs(b)<.5)}
+$('#bcomp').onclick=()=>{if(map)map.easeTo({bearing:0,duration:400})};
+$('#bfit').onclick=()=>fitAll();
+$('#bback').onclick=()=>go('');
+$('#bgps').onclick=gpsTap;
+$('#blist').onclick=()=>openList(false);
+$('#badd').onclick=openAdd;
+$('#bimp').onclick=()=>{const r=cur();if(r)pickFiles().then(fs=>importFiles(fs,r))};
+$('#bopt').onclick=openOptions;
+
+/* ---------- stop card ---------- */
+function openStop(id,fly,quiet){
+  const r=cur(),s=r&&r.stops.find(x=>x.id===id);if(!s)return closeCard();
+  selId=id;refreshSel();
+  const c=$('#stopcard');c.hidden=false;
+  c.innerHTML=`<div class="sc-h"><i class="sw" style="background:${esc(s.hex)}"></i><div class="tx"><h3></h3><div class="sc-meta"></div></div><button class="ib" data-a="close" aria-label="Close">${IC.x}</button></div><p class="addr"></p><div class="here" hidden></div><div class="nav2"><a class="nbtn g" href="${gUrl(s)}" target="_blank" rel="noopener">${IC.nav}Google Maps</a><a class="nbtn w" href="${wUrl(s)}" target="_blank" rel="noopener">${IC.nav}Waze</a></div><div class="sc-row"><button class="btn visit${s.visited?' done':''}" data-a="visit">${s.visited?IC.reset+'Undo visited':IC.check+'Mark visited'}</button>${s.visited?`<button class="btn" data-a="next">${IC.next}Next</button>`:''}<button class="btn icon" data-a="copy" aria-label="Copy address">${IC.copy}</button><button class="btn icon del" data-a="del" aria-label="Delete stop">${IC.trash}</button></div>`;
+  $('h3',c).textContent=s.name;
+  const meta=$('.sc-meta',c);
+  meta.innerHTML=`<span></span> · <span class="${s.visited?'vd':''}"></span><span></span>`;
+  meta.children[0].textContent=s.color;
+  meta.children[1].textContent=s.visited?`Visited ${fmtTime(s.vt)}`:'Not visited';
+  meta.children[2].textContent=me?` · ${fmtDist(hav(me,s))} away`:'';
+  $('.addr',c).textContent=s.address||`${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}`;
+  const others=sameSpot(r,s);
+  if(others.length){
+    const h=$('.here',c);h.hidden=false;
+    h.innerHTML=`<span class="hl">${others.length+1} stops at this spot</span>`+others.map(x=>`<button class="hchip${x.visited?' v':''}" data-go="${esc(x.id)}"><i style="background:${esc(x.hex)}"></i><b></b>${x.visited?IC.check:''}</button>`).join('');
+    $$('.hchip b',h).forEach((b,i)=>b.textContent=others[i].name);
+  }
+  if(!map||quiet)return;
+  requestAnimationFrame(()=>{
+    const ch=c.offsetHeight,H=map.getContainer().clientHeight,top=$('.mtop').getBoundingClientRect().bottom;
+    const off=[0,(top-ch)/2+20],pt=map.project([s.lng,s.lat]);
+    if(fly)map.easeTo({center:[s.lng,s.lat],zoom:Math.max(map.getZoom(),15),offset:off,duration:650});
+    else if(pt.y>H-ch-12||pt.y<top+44)map.easeTo({center:[s.lng,s.lat],offset:off,duration:400});
+  });
+}
+function closeCard(){selId=null;$('#stopcard').hidden=true;refreshSel()}
+$('#stopcard').addEventListener('click',async e=>{
+  const go=e.target.closest('[data-go]');if(go)return openStop(go.dataset.go);
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  const s=selStop();if(!s)return closeCard();
+  if(a==='close')closeCard();
+  if(a==='visit')setVisited(s,!s.visited);
+  if(a==='next')nextStop(s);
+  if(a==='copy'){try{await navigator.clipboard.writeText(s.address||`${s.lat}, ${s.lng}`);toast('Address copied')}catch(err){toast('Copy is not available here')}}
+  if(a==='del')delStop(s);
+});
+function setVisited(s,v){
+  const prev={v:s.visited,t:s.vt};
+  s.visited=v;s.vt=v?Date.now():null;save();refreshMap();openStop(s.id);
+  toast(v?`${s.name} marked visited`:`${s.name} marked not visited`,()=>{s.visited=prev.v;s.vt=prev.t;save();refreshMap();if(selId===s.id)openStop(s.id)});
+}
+function nextStop(s){
+  const r=cur();if(!r)return;
+  const from=me||s,hid=new Set(r.hidden||[]);
+  let best=null,bd=Infinity;
+  for(const x of r.stops){if(x.visited||x===s||hid.has(x.color))continue;const d=hav(from,x);if(d<bd){bd=d;best=x}}
+  if(!best)return toast('All shown stops are visited');
+  openStop(best.id,true);
+}
+async function delStop(s){
+  const r=cur();if(!r)return;
+  if(!await confirmBox({title:'Delete this stop?',text:`${s.name} will be removed from “${r.name}”. It stays in your address list.`,ok:'Delete stop'}))return;
+  const i=r.stops.indexOf(s);if(i<0)return;
+  r.stops.splice(i,1);save();closeCard();refreshMap();
+  toast(`${s.name} deleted`,()=>{r.stops.splice(Math.min(i,r.stops.length),0,s);save();refreshMap()});
+}
+
+/* ---------- stops list (with select, copy and move) ---------- */
+const lf={q:'',show:'todo',sort:'order',mode:false,sel:new Set()};
+function openList(selectMode){
+  const r=cur();if(!ready(r))return;sheetKind='list';lf.mode=!!selectMode;lf.sel=new Set();
+  openSheet(`<div class="sh-h" id="lhead"></div><div class="search">${IC.search}<input id="lq" type="search" placeholder="Search name or address" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="seg" id="lshow"></div><div class="sortrow"><span>Sort</span><div class="seg" id="lsort"><button data-v="order">Import order</button><button data-v="near">Nearest</button><button data-v="name">Name</button></div></div><div class="selbar" id="lsel" hidden></div><div class="sl" id="sl"></div><div class="actbar" id="lact" hidden><button class="btn ghost" data-t="copy">${IC.copy}Copy to…</button><button class="btn pri" data-t="move">${IC.next}Move to…</button></div>`,{tall:true});
+  $('#lq').value=lf.q;
+  $('#lq').addEventListener('input',e=>{lf.q=e.target.value;renderList()});
+  $('#lshow').onclick=e=>{const v=e.target.closest('[data-v]');if(v){lf.show=v.dataset.v;renderList()}};
+  $('#lsort').onclick=e=>{const v=e.target.closest('[data-v]');if(!v)return;lf.sort=v.dataset.v;if(lf.sort==='near'&&!me){toast('Finding your location…');startGps(true)}renderList()};
+  $('#lhead').onclick=e=>{
+    if(e.target.closest('[data-a="sel"]')){lf.mode=true;renderList()}
+    if(e.target.closest('[data-a="done"]')){lf.mode=false;lf.sel.clear();renderList()}
+  };
+  $('#lsel').onclick=e=>{
+    const b=e.target.closest('[data-s]');if(!b)return;
+    const shown=listShown(cur()),k=b.dataset.s;
+    if(k==='all')shown.forEach(x=>lf.sel.add(x.id));
+    else if(k==='none')lf.sel.clear();
+    else{const g=shown.filter(x=>x.color===k),all=g.every(x=>lf.sel.has(x.id));g.forEach(x=>all?lf.sel.delete(x.id):lf.sel.add(x.id))}
+    renderList();
+  };
+  $('#sl').onclick=e=>{
+    const it=e.target.closest('.si');if(!it)return;
+    if(lf.mode){const id=it.dataset.id;lf.sel.has(id)?lf.sel.delete(id):lf.sel.add(id);it.classList.toggle('on',lf.sel.has(id));updSel();return}
+    closeSheet();openStop(it.dataset.id,true);
+  };
+  $('#lact').onclick=e=>{const t=e.target.closest('[data-t]');if(t&&lf.sel.size)pickDest(t.dataset.t)};
+  renderList();
+}
+function listShown(r){
+  const q=keyOf(lf.q);
+  let xs=r.stops.filter(s=>(lf.show==='all'||(lf.show==='done')===s.visited)&&(!q||keyOf(s.name).includes(q)||keyOf(s.address).includes(q)));
+  if(lf.sort==='near'&&me)xs=xs.map(s=>[hav(me,s),s]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  else if(lf.sort==='name')xs=[...xs].sort(byName);
+  return xs;
+}
+function renderList(){
+  const r=cur();if(!r||sheetKind!=='list'||!$('#sl'))return;
+  const hid=new Set(r.hidden||[]);
+  for(const id of [...lf.sel])if(!r.stops.some(s=>s.id===id))lf.sel.delete(id);
+  const v=r.stops.filter(s=>s.visited).length;
+  $('#lshow').innerHTML=[['todo',`To visit (${r.stops.length-v})`],['done',`Visited (${v})`],['all',`All (${r.stops.length})`]].map(([k,t])=>`<button data-v="${k}" class="${lf.show===k?'on':''}">${t}</button>`).join('');
+  $$('#lsort button').forEach(b=>b.classList.toggle('on',b.dataset.v===lf.sort));
+  const xs=listShown(r);
+  $('#sl').classList.toggle('picking',lf.mode);
+  $('#sl').innerHTML=xs.length?xs.map(s=>`<button class="si${s.visited?' v':''}${hid.has(s.color)&&!lf.mode?' hid':''}${lf.sel.has(s.id)?' on':''}" data-id="${esc(s.id)}"><span class="cb">${IC.check}</span><i class="dot" style="background:${esc(s.hex)}"></i><span class="tx"><b>${esc(s.name)}</b><span>${esc(s.address)}</span></span>${me?`<span class="ds">${fmtDist(hav(me,s))}</span>`:''}${s.visited?`<span class="ck">${IC.check}</span>`:''}</button>`).join(''):`<p class="empty">${r.stops.length?'No stops here.':'This route has no stops yet. Import an Excel file or add a stop.'}</p>`;
+  updSel();
+}
+function updSel(){
+  const r=cur();if(!r||!$('#lhead'))return;
+  const n=lf.sel.size;
+  $('#lhead').innerHTML=lf.mode
+    ?`<div class="sh-t">${n} selected</div><button class="btn sm" data-a="done">Cancel</button>`
+    :`<div class="sh-t">Stops</div><div class="hbtns"><button class="btn sm" data-a="sel">${IC.check}Select</button><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>`;
+  $('#lsel').hidden=!lf.mode;$('#lact').hidden=!lf.mode;
+  if(!lf.mode)return;
+  const shown=listShown(r);
+  const cols=colorCounts(shown);
+  $('#lsel').innerHTML=`<button class="hchip" data-s="all">Select all shown (${shown.length})</button>${n?'<button class="hchip" data-s="none">Clear</button>':''}`+cols.map(c=>{const on=shown.filter(x=>x.color===c.label).every(x=>lf.sel.has(x.id));return `<button class="hchip${on?' on':''}" data-s="${esc(c.label)}"><i style="background:${esc(c.hex)}"></i><b></b></button>`}).join('');
+  $$('#lsel [data-s] b').forEach(b=>b.textContent=`${b.parentNode.dataset.s} ${cols.find(c=>c.label===b.parentNode.dataset.s).n}`);
+  $$('#lact button').forEach(b=>b.disabled=!n);
+}
+function pickDest(mode){
+  const r=cur();if(!r)return;
+  const ids=[...lf.sel],n=ids.length,mv=mode==='move';
+  const gs=routeGroups(r),mates=teamOn()&&!isAdmin()?team():[];
+  sheetKind='dest';
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">${mv?'Move':'Copy'} ${n} stop${n>1?'s':''} to…</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s">${mv?'They leave this route and keep their visited marks.':'They stay in this route too. The copies start as not visited.'}</p>${groupsHtml(gs,true)}${mates.length?`<div class="lbl">Send to a teammate</div>${mates.map(u=>`<button class="act" data-send="${esc(u.id)}">${IC.team}<span class="tx"></span>${u.role==='admin'?'<small>admin</small>':''}</button>`).join('')}<p class="sh-s">They get the stops in a route called “From ${esc(S.acct.me.name)}”. You won’t see their routes.</p>`:''}`);
+  fillGroupNames(b);
+  $$('[data-send] .tx',b).forEach((t,i)=>t.textContent=mates[i].name);
+  b.onclick=async e=>{
+    const rb=e.target.closest('[data-r],[data-new],[data-send]');if(!rb)return;
+    b.onclick=null;closeSheet(true);
+    if(rb.dataset.r)return transfer(r,S.routes.find(x=>x.id===rb.dataset.r),ids,mode,false);
+    if(rb.dataset.send){
+      const to=rb.dataset.send,nm=uname(to);
+      if(await confirmBox({title:`${mv?'Move':'Copy'} ${n} stop${n>1?'s':''} to ${nm}?`,danger:false,ok:mv?'Move':'Copy',text:mv?`They leave your route and go to ${nm}’s phone. You can’t undo this from here.`:`${nm} gets a copy on their phone.`}))sendTo(r,to,ids,mode);
+      return;
+    }
+    const g=gs[+rb.dataset.new];
+    const v=await formBox({title:g&&g.title&&isAdmin()&&g.owner!==myId()?`New route for ${g.title}`:'New route',ok:'Create',fields:[{id:'n',label:'Route name',value:'Route '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short'}),check:x=>x?'':'Enter a name'}]});
+    if(!v)return;
+    const d={id:uid(),name:v.n,created:Date.now(),stops:[],hidden:[],hideVisited:false};
+    if(teamOn())d.owner=g?g.owner:myId();
+    S.routes.splice(S.routes.indexOf(r)+1,0,d);
+    transfer(r,d,ids,mode,true);
+  };
+}
+function transfer(src,dst,ids,mode,created){
+  if(!src||!dst)return;
+  const pick=new Set(ids),mv=mode==='move';
+  const prevSrc=src.stops.slice(),prevDst=dst.stops.slice();
+  const have=new Set(dst.stops.map(s=>s.key));
+  let done=0,dup=0;
+  for(const s of src.stops){
+    if(!pick.has(s.id))continue;
+    if(have.has(s.key)){dup++;continue}
+    have.add(s.key);
+    dst.stops.push(mv?s:{...s,id:uid(),visited:false,vt:null});
+    done++;
+  }
+  if(mv)src.stops=src.stops.filter(s=>!pick.has(s.id));
+  save();closeCard();refreshMap();
+  let msg=`${done} stop${done===1?'':'s'} ${mv?'moved':'copied'} to ${teamOn()&&dst.owner&&dst.owner!==myId()?uname(dst.owner)+' · ':''}${dst.name}`;
+  if(dup)msg+=mv?` · ${dup} already there, removed here`:` · ${dup} already there`;
+  toast(msg,()=>{src.stops=prevSrc;dst.stops=prevDst;if(created)S.routes=S.routes.filter(x=>x!==dst);save();refreshMap();toast('Transfer undone')});
+}
+
+/* ---------- add stop (from address list) ---------- */
+function openAdd(){
+  const r=cur();if(!ready(r))return;sheetKind='add';
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">Add stop</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Pin colour</div>${colorPickHtml(addColor,colorCounts(r.stops))}<div class="search">${IC.search}<input id="aq2" type="search" placeholder="Search address list" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="sl" id="al2"></div><button class="btn ghost wide" data-a="new" style="margin-top:10px;flex:none">${IC.plus}New address</button>`,{tall:true});
+  const draw=()=>{
+    const q=keyOf($('#aq2').value),all=addrArr(),have=new Set(r.stops.map(s=>s.key));
+    const xs=(q?all.filter(a=>keyOf(a.name).includes(q)||keyOf(a.address).includes(q)):all).slice(0,300);
+    $('#al2').innerHTML=xs.length?xs.map(a=>`<button class="si" data-k="${esc(a.k)}" ${have.has(a.k)?'disabled':''}><span class="pinic" style="color:#1e6fe0">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address)}</span></span>${have.has(a.k)?'<span class="tag">In route</span>':`<span class="ck" style="color:var(--acc)">${IC.plus}</span>`}</button>`).join(''):`<p class="empty">${all.length?'No matches.':'Your address list is empty. Import an Excel file first, or add a new address.'}</p>`;
+  };
+  $('#aq2').addEventListener('input',draw);
+  b.onclick=e=>{
+    const c=e.target.closest('.cpick [data-c]');
+    if(c){addColor=c.dataset.c;$$('.cpick button',b).forEach(x=>x.classList.toggle('on',x===c));return}
+    if(e.target.closest('[data-a="new"]')){closeSheet(true);editAddr(null,r);return}
+    const it=e.target.closest('.si[data-k]');if(!it||it.disabled)return;
+    const s=addStop(r,it.dataset.k,addColor);
+    if(s){refreshMap();toast(`${s.name} added (${s.color})`);draw()}
+  };
+  draw();
+}
+
+/* ---------- map options ---------- */
+function openOptions(){
+  const r=cur();if(!r)return;sheetKind='opt';
+  const hid=new Set(r.hidden||[]);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">Map options</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Show pin colours</div>${colorCounts(r.stops).map(c=>`<label class="tg"><i class="dot" style="background:${esc(c.hex)}"></i><span></span><small>${c.n}</small><input type="checkbox" class="sw2" data-c="${esc(c.label)}" ${hid.has(c.label)?'':'checked'}></label>`).join('')||'<p class="sh-s">No stops yet.</p>'}<label class="tg"><span>Hide visited stops</span><input type="checkbox" class="sw2" id="hv" ${r.hideVisited?'checked':''}></label><div class="lbl">Map style</div><div class="seg" id="mst">${[['streets','Streets'],['light','Light'],['dark','Dark']].map(([k,t])=>`<button data-v="${k}" class="${S.style===k?'on':''}">${t}</button>`).join('')}</div><div class="lbl">Route</div><button class="act" data-a="xfer">${IC.next}Copy or move stops…</button>${isAdmin()?`<button class="act" data-a="give">${IC.give}Give this route to a helper…</button>`:''}<button class="act" data-a="exp">${IC.download}Export to Excel</button><button class="act" data-a="ren">${IC.edit}Rename route</button><button class="act" data-a="clr">${IC.reset}Clear all visited marks</button><button class="act bad" data-a="del">${IC.trash}Delete route</button><p class="sh-s" style="margin-top:12px">Turn the map with two fingers. Tap the compass to point north again.</p>`);
+  $$('.tg [data-c]',b).forEach(i=>i.parentNode.querySelector('span').textContent=i.dataset.c);
+  b.onchange=e=>{
+    const i=e.target;
+    if(i.dataset.c!=null){const set=new Set(r.hidden||[]);i.checked?set.delete(i.dataset.c):set.add(i.dataset.c);r.hidden=[...set]}
+    if(i.id==='hv')r.hideVisited=i.checked;
+    save();refreshMap();
+  };
+  b.onclick=e=>{
+    const st=e.target.closest('#mst [data-v]');
+    if(st){setMapStyle(st.dataset.v);$$('#mst button',b).forEach(x=>x.classList.toggle('on',x===st));return}
+    const a=e.target.closest('[data-a]')?.dataset.a;
+    if(!a||a==='x')return;
+    closeSheet(true);
+    if(a==='xfer')return openList(true);
+    if(a==='give')return giveRoute(r);
+    if(a==='exp')return exportRoutes([r]);
+    if(a==='ren')renameRoute(r);
+    if(a==='clr')clearVisited(r);
+    if(a==='del')deleteRoute(r);
+  };
+}
+
+/* ---------- GPS ---------- */
+let watch=null,me=null,follow=false,meMk=null,firstFix=false;
+function startGps(noFollow){
+  if(!('geolocation' in navigator)){toast('GPS is not available on this device');return}
+  if(watch!==null)return;
+  follow=!noFollow;firstFix=true;S.gps=true;save();
+  $('#bgps').classList.add('wait');
+  watch=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:3000,timeout:30000});
+  updGps();
+}
+function stopGps(){pauseGps();S.gps=false;save()}
+function pauseGps(){
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  watch=null;follow=false;
+  if(meMk){meMk.remove();meMk=null}
+  setAcc(null);$('#bgps').classList.remove('wait');updGps();
+}
+function gpsTap(){
+  if(watch===null)return startGps();
+  if(!follow){follow=true;if(me&&map)map.easeTo({center:[me.lng,me.lat],zoom:Math.max(map.getZoom(),15),duration:600});updGps();return}
+  stopGps();toast('Location off');
+}
+let lastListDraw=0;
+function onPos(p){
+  me={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+  $('#bgps').classList.remove('wait');
+  if(map&&window.maplibregl){
+    if(!meMk){const el=document.createElement('div');el.className='me';meMk=new maplibregl.Marker({element:el}).setLngLat([me.lng,me.lat]).addTo(map)}
+    else meMk.setLngLat([me.lng,me.lat]);
+    setAcc(me);
+    if(follow)map.easeTo({center:[me.lng,me.lat],zoom:firstFix?Math.max(map.getZoom(),15):map.getZoom(),duration:firstFix?800:500});
+  }
+  firstFix=false;updGps();
+  if(sheetKind==='list'&&Date.now()-lastListDraw>5000){lastListDraw=Date.now();renderList()}
+}
+function onPosErr(err){
+  $('#bgps').classList.remove('wait');
+  if(err.code===1){stopGps();infoBox('Location is blocked',isIOS?'Allow location when your iPhone asks. If you tapped Don’t Allow earlier: open Settings → Privacy & Security → Location Services, make sure it is on, and set Safari Websites to “While Using the App”. Then tap the location button again.':'Allow location when your phone asks. If you blocked it earlier: make sure Location is on in your phone’s quick settings, then in Chrome open this site’s settings (the icon left of the address, or Settings → Site settings → Location) and allow it. Then tap the location button again.')}
+  else if(err.code===3)toast('Still waiting for GPS…');
+  else toast('Could not get your location');
+}
+function setAcc(m){
+  const src=map&&map.getSource('acc');if(!src)return;
+  if(!m||!m.acc){src.setData(EMPTY);return}
+  const pts=[],n=48,dLat=m.acc/111320,dLng=m.acc/(111320*Math.cos(m.lat*Math.PI/180));
+  for(let i=0;i<=n;i++){const a=i/n*2*Math.PI;pts.push([m.lng+dLng*Math.cos(a),m.lat+dLat*Math.sin(a)])}
+  src.setData({type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[pts]},properties:{}}]});
+}
+function updGps(){const b=$('#bgps');b.classList.toggle('on',watch!==null&&follow);b.classList.toggle('track',watch!==null&&!follow)}
+
+/* ---------- team sync ---------- */
+/* Each phone keeps a full copy of the routes it may see. Changes are tracked per stop
+   (with the time they were made), sent to the Google Sheet script, and merged there:
+   the most recent change to a stop wins. The script decides who may see which route. */
+const DAY=864e5,KEEP_MS=90*DAY,LITE_MS=14*DAY;
+S.dels=S.dels||[];S.sends=S.sends||[];
+S.routes.forEach(r=>{if(r.chgIn){r.chg=r.chg||{s:{},g:{},m:0};mergeChg(r.chg,r.chgIn);delete r.chgIn}});
+const myId=()=>S.acct&&S.acct.me?S.acct.me.id:null;
+const teamOn=()=>!!(S.acct&&S.acct.key&&S.acct.url);
+const isAdmin=()=>teamOn()&&!!S.acct.me&&S.acct.me.role==='admin';
+const mine=r=>!teamOn()||!r.owner||r.owner===myId();
+const myRoutes=()=>S.routes.filter(mine);
+const cnt=r=>r.lite?{n:r.n||0,v:r.v||0}:{n:r.stops.length,v:r.stops.filter(s=>s.visited).length};
+const team=()=>(S.acct&&S.acct.team)||[];
+const helpers=()=>team().filter(u=>u.role!=='admin');
+function uname(id){if(!id)return'';if(id===myId())return S.acct.me.name;const u=team().find(x=>x.id===id);return u?u.name:'Former helper'}
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const hasChg=c=>!!(c&&(c.m||Object.keys(c.s).length||Object.keys(c.g).length));
+function mergeChg(into,c){if(!c)return;for(const k in c.s)if(!(k in into.g))into.s[k]=1;for(const k in c.g)if(!(k in into.s))into.g[k]=Math.max(into.g[k]||0,c.g[k]);if(c.m)into.m=1}
+function ready(r){if(r&&r.lite){toast('This route is still loading');return false}return !!r}
+
+/* change tracking */
+const BASE=new Map();
+const stopSig=s=>JSON.stringify([s.key,s.name,s.address,s.lat,s.lng,s.color,s.hex,!!s.visited,s.vt||null]);
+const metaSig=r=>JSON.stringify([r.name,r.owner||'']);
+function setBase(r){BASE.set(r.id,{meta:metaSig(r),stops:new Map((r.stops||[]).map(s=>[s.id,stopSig(s)])),srv:!!r.srv})}
+function commitAll(){
+  const now=Date.now(),seen=new Set();
+  for(const r of S.routes){
+    seen.add(r.id);
+    if(r.lite)continue;
+    let b=BASE.get(r.id);
+    if(!b){if(r.srv){setBase(r);continue}b={meta:'',stops:new Map()}}
+    const c=r.chg||(r.chg={s:{},g:{},m:0});
+    const ms=metaSig(r);if(ms!==b.meta){c.m=1;r.ut=now}
+    const cm=new Map();
+    for(const s of r.stops){const g=stopSig(s);cm.set(s.id,g);if(b.stops.get(s.id)!==g){s.ut=now;c.s[s.id]=1;delete c.g[s.id]}}
+    for(const id of b.stops.keys())if(!cm.has(id)){c.g[id]=now;delete c.s[id]}
+    BASE.set(r.id,{meta:ms,stops:cm,srv:!!r.srv});
+  }
+  for(const [id,b] of [...BASE])if(!seen.has(id)){BASE.delete(id);if(b.srv&&teamOn()&&!S.dels.includes(id))S.dels.push(id)}
+}
+function mergeStops(base,patch){
+  const m=new Map();for(const s of base.stops||[])if(s&&s.id&&!m.has(s.id))m.set(s.id,s);
+  const gone=Object.assign({},base.gone||{});
+  for(const [id,u] of Object.entries(patch.gone||{})){const ut=+u||0,c=m.get(id);if(c&&(c.ut||0)>ut)continue;m.delete(id);if(!(gone[id]>=ut))gone[id]=ut}
+  for(const s of patch.stops||[]){const c=m.get(s.id),ut=s.ut||0;if(c&&(c.ut||0)>ut)continue;if(gone[s.id]&&gone[s.id]>ut)continue;delete gone[s.id];m.set(s.id,s)}
+  return {stops:[...m.values()],gone};
+}
+function expireOld(){
+  const now=Date.now();
+  S.routes=S.routes.filter(r=>{if(r.created&&r.created<now-KEEP_MS){BASE.delete(r.id);return false}return true});
+  for(const r of S.routes)if(r.srv&&!r.lite&&r.created<now-LITE_MS&&r.id!==curId&&!hasChg(r.chg)){const c=cnt(r);r.n=c.n;r.v=c.v;r.lite=true;r.stops=[];setBase(r)}
+}
+
+/* talking to the Google Sheet script */
+function okUrl(u){return /^https:\/\/script\.google(usercontent)?\.com\//.test(u)||(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(u))}
+async function apiAt(url,body,opt){
+  if(!okUrl(url))throw Object.assign(new Error('That is not a Google script link.'),{server:true});
+  const txt=JSON.stringify(body),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+  let res;
+  try{res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:txt,signal:ctl.signal,keepalive:!!(opt&&opt.keepalive&&txt.length<60000)})}
+  catch(e){throw new Error('offline')}
+  finally{clearTimeout(tm)}
+  let j;try{j=await res.json()}catch(e){throw Object.assign(new Error('The Google script did not answer properly. Check that it is deployed for “Anyone”.'),{server:true})}
+  if(!j||!j.ok)throw Object.assign(new Error((j&&j.err)||'Sync failed'),{server:true});
+  return j;
+}
+const api=(body,opt)=>apiAt(S.acct.url,Object.assign({t:S.acct.key},body),opt);
+let syncRun=null,syncAgain=false,syncing=false,pushT=null,pollT=null;
+const want=new Set();
+function schedulePush(){if(!teamOn())return;clearTimeout(pushT);pushT=setTimeout(()=>sync(),400)}
+function sync(){
+  if(!teamOn())return Promise.resolve();
+  if(syncRun){syncAgain=true;return syncRun.then(()=>syncRun)}
+  syncRun=doSync().finally(()=>{syncRun=null;if(syncAgain){syncAgain=false;sync()}});
+  return syncRun;
+}
+async function doSync(){
+  clearTimeout(pushT);
+  expireOld();commitAll();
+  const A=S.acct,push={routes:[],dels:S.dels.slice(),sends:S.sends.slice()},taken=[];
+  for(const r of S.routes){
+    if(r.lite||!hasChg(r.chg))continue;
+    if(!r.owner)r.owner=myId();
+    const c=r.chg;
+    push.routes.push({id:r.id,owner:r.owner,name:r.name,created:r.created,ut:r.ut||r.created||Date.now(),stops:r.stops.filter(s=>c.s[s.id]),gone:c.g});
+    r.chgIn=c;r.chg={s:{},g:{},m:0};taken.push(r);
+  }
+  const wantIds=[...want];
+  syncing=true;setSync();
+  try{
+    const j=await api({a:'sync',since:A.rev||0,push,want:wantIds},{keepalive:document.visibilityState==='hidden'});
+    if(S.acct!==A)return;
+    taken.forEach(r=>delete r.chgIn);
+    S.dels=S.dels.filter(id=>!push.dels.includes(id));
+    S.sends=S.sends.slice(push.sends.length);
+    wantIds.forEach(id=>want.delete(id));
+    (j.rejected||[]).forEach(id=>{const r=S.routes.find(x=>x.id===id);if(r)r.chg={s:{},g:{},m:0}});
+    const res=applyPull(j);
+    A.last=Date.now();A.err='';
+    persist();syncing=false;setSync();afterPull(res);
+  }catch(e){
+    taken.forEach(r=>{if(r.chgIn){mergeChg(r.chg,r.chgIn);delete r.chgIn}});
+    syncing=false;
+    if(S.acct!==A)return;
+    A.err=e.server?e.message:'offline';
+    persist();setSync();
+    if(e.server&&/not valid any more|switched off|Not signed in/i.test(e.message))kickedOut(e.message);
+  }
+}
+function applyPull(j){
+  const A=S.acct,wasFast=fastMe();A.me=j.me||A.me;if(j.team)A.team=j.team;A.ver=j.version||1;
+  if(fastMe()!==wasFast)setTimeout(startPolling,0);
+  const first=!A.rev;A.rev=j.rev;
+  const out={newOnes:0,changed:new Set()};
+  if(j.same)return out;
+  const loc=new Map(S.routes.map(r=>[r.id,r]));
+  for(const sr of j.routes||[]){
+    let r=loc.get(sr.id);
+    if(!r){r={id:sr.id,stops:[],hidden:[],hideVisited:false};S.routes.push(r);loc.set(r.id,r);if(!first&&sr.owner===myId())out.newOnes++}
+    const pend=hasChg(r.chg);
+    r.owner=sr.owner;r.created=sr.created;r.srv=true;r.rev=sr.rev;r.n=sr.n;r.v=sr.v;
+    if(!(pend&&r.chg.m)){r.name=sr.name;r.ut=sr.ut}
+    if(sr.lite){if(!pend){r.lite=true;r.stops=[]}}
+    else{
+      let d={stops:sr.stops||[],gone:sr.gone||{}};
+      if(pend)d=mergeStops(d,{stops:r.stops.filter(s=>r.chg.s[s.id]),gone:r.chg.g});
+      r.stops=d.stops;r.lite=false;
+    }
+    setBase(r);out.changed.add(r.id);
+  }
+  if(j.ids){const vis=new Set(j.ids);S.routes=S.routes.filter(r=>{if(r.srv&&!vis.has(r.id)){BASE.delete(r.id);out.changed.add(r.id);return false}return true})}
+  S.routes.sort((a,b)=>(b.created||0)-(a.created||0));
+  return out;
+}
+function afterPull(res){
+  renderTabs();
+  if(res.newOnes)toast(res.newOnes===1?'A new route arrived':`${res.newOnes} new routes arrived`);
+  if(curView==='routes')renderRoutes();
+  else if(curView==='team')renderTeam();
+  else if(curView==='map'&&res.changed.has(curId)){
+    const r=cur();
+    if(!r){go('');toast('This route is no longer on this phone');return}
+    if(!r.lite)hideMapMsg();
+    refreshMap();
+    if(selId){if(selStop())openStop(selId,false,true);else closeCard()}
+    if(sheetKind==='list')renderList();
+  }
+}
+function pendingCount(){return S.routes.filter(r=>hasChg(r.chg)).length+S.dels.length+S.sends.length}
+function syncLabel(){
+  const A=S.acct;if(!A)return{cls:'',txt:'Join team'};
+  const p=pendingCount();
+  if(syncing)return{cls:'wait',txt:'Syncing…'};
+  if(A.err==='offline')return{cls:'wait',txt:p?`Offline · ${p} waiting`:'Offline'};
+  if(A.err)return{cls:'bad',txt:'Sync problem'};
+  return{cls:p?'wait':'ok',txt:A.last?`Synced ${fmtTime(A.last)}`:'Connecting…'};
+}
+function setSync(){
+  const L=syncLabel(),nm=S.acct&&S.acct.me?S.acct.me.name+' · ':'';
+  $$('.acct').forEach(b=>{b.className='acct '+L.cls;b.innerHTML='<i></i><span></span>';b.lastChild.textContent=nm+L.txt});
+  if(curView==='team')$('#tsync').textContent=L.txt;
+}
+/* Admin phones check every 3 s while a route map or the Team page is open, so two admins
+   working the same route see each other's marks within a few seconds. Helpers the admin has
+   switched to "Fast sync" do the same while a route map is open. Otherwise every 30 s. */
+const fastMe=()=>!!(S.acct&&S.acct.me&&S.acct.me.fast);
+const pollMs=()=>(isAdmin()&&(curView==='map'||curView==='team'))||(fastMe()&&curView==='map')?3000:30000;
+function startPolling(){
+  clearTimeout(pollT);if(!teamOn())return;
+  pollT=setTimeout(async()=>{if(document.visibilityState==='visible')await sync();startPolling()},pollMs());
+}
+document.addEventListener('visibilitychange',()=>{if(!teamOn())return;if(document.visibilityState==='visible'||pendingCount())sync()});
+addEventListener('online',()=>{if(teamOn())sync()});
+function renderTabs(){const t=$('.tabs [data-v=team]');if(t)t.hidden=!isAdmin();document.body.classList.toggle('admin',isAdmin())}
+
+/* joining, setting up, leaving */
+const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+function joinLink(key){return location.origin+location.pathname+'#join='+b64u(JSON.stringify({u:S.acct.url,k:key}))}
+function parseJoin(t){
+  t=String(t||'').trim();const i=t.indexOf('join=');if(i>=0)t=t.slice(i+5);t=t.split(/[&\s#]/)[0];
+  try{const o=JSON.parse(unb64u(t));if(o&&typeof o.u==='string'&&okUrl(o.u)&&o.k)return {u:o.u,k:String(o.k)}}catch(e){}
+  return null;
+}
+function adoptLocalRoutes(meId){
+  for(const r of S.routes)if(!r.owner||!r.srv){r.owner=meId;r.srv=false;BASE.delete(r.id)}
+}
+async function doJoin(o){
+  if(S.acct&&S.acct.key===o.k)return toast('You are already signed in with this link');
+  busy('Checking the link…');
+  let j;
+  try{j=await apiAt(o.u,{a:'sync',t:o.k,since:0})}
+  catch(e){closeDlg();return infoBox('Could not join',e.message==='offline'?'No internet connection. Try again when you have signal.':e.message)}
+  closeDlg();
+  const adm=j.me.role==='admin',n=myRoutes().length;
+  const ok=await confirmBox({title:`Sign in as ${j.me.name}?`,danger:false,ok:'Sign in',
+    text:adm?'This is the admin link. You will see every helper’s routes on this device.':`Your routes will sync with your team.${n?` The ${n} route${n>1?'s':''} already on this phone will be added to your account.`:''}`});
+  if(!ok)return;
+  if(S.acct)await leaveTeam(true);
+  S.acct={url:o.u,key:o.k,me:j.me,team:j.team||[],rev:0,last:0,err:''};
+  adoptLocalRoutes(j.me.id);
+  save();renderTabs();setSync();startPolling();
+  await sync();
+  go(adm?'team':'');
+  toast(`Signed in as ${j.me.name}`);
+  if(isIOS&&!standalone()){
+    openDlg(`<h3>Using the Home Screen app?</h3><p>Your iPhone keeps the Home Screen app separate from Safari. If you use RouteArt from your Home Screen, copy this link, open the app there, tap your team button at the top and choose “Join with a link”.</p><div class="row"><button class="btn ghost" data-r="0">Not now</button><button class="btn pri" data-r="1">${IC.copy}Copy link</button></div>`);
+    const link=location.origin+location.pathname+'#join='+b64u(JSON.stringify({u:o.u,k:o.k}));
+    $('#dlgbox [data-r="0"]').onclick=closeDlg;
+    $('#dlgbox [data-r="1"]').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){toast('Copy is not available here')}closeDlg()};
+  }
+}
+async function joinPrompt(){
+  const v=await formBox({title:'Join your team',ok:'Next',note:'Paste the personal link your admin sent you.',fields:[{id:'l',label:'Join link',ph:'https://…#join=…',check:x=>parseJoin(x)?'':'This does not look like a join link'}]});
+  if(v)doJoin(parseJoin(v.l));
+}
+async function setupTeam(){
+  const v=await formBox({title:'Set up your team',ok:'Set up',note:'Paste the Web app link of your Google Sheet script (it ends with /exec). The setup guide shows where to find it.',fields:[
+    {id:'u',label:'Google script link',ph:'https://script.google.com/macros/s/…/exec',check:x=>okUrl(x.trim())?'':'Paste the link that starts with https://script.google.com'},
+    {id:'n',label:'Your name',value:'Admin',check:x=>x?'':'Enter your name'}]});
+  if(!v)return;
+  busy('Setting up your team…');
+  let j;
+  try{j=await apiAt(v.u.trim(),{a:'setup',name:v.n})}
+  catch(e){closeDlg();return infoBox('Could not set up',e.message==='offline'?'Could not reach that link. Check your internet and the link.':e.message)}
+  closeDlg();
+  if(S.acct)await leaveTeam(true);
+  S.acct={url:v.u.trim(),key:j.key,me:j.me,team:[],rev:0,last:0,err:''};
+  adoptLocalRoutes(j.me.id);
+  save();renderTabs();setSync();startPolling();
+  await sync();
+  go('team');
+  infoBox('Your team is ready','Next, tap “Add helper” for each helper and send them their personal join link. To also use the admin view on your computer, open your team button and choose “Use admin on another device”.');
+}
+async function leaveTeam(silent){
+  clearTimeout(pollT);
+  S.routes.filter(r=>r.srv||r.owner).forEach(r=>BASE.delete(r.id));
+  S.routes=S.routes.filter(r=>!(r.srv||r.owner));
+  S.acct=null;S.dels=[];S.sends=[];want.clear();
+  persist();renderTabs();setSync();
+  if(!silent){go('');toast('Signed out on this device')}
+}
+function kickedOut(msg){leaveTeam(true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
+
+/* account sheet */
+function openAccount(){
+  sheetKind='acct';
+  if(!S.acct){
+    const b=openSheet(`<div class="sh-h"><div class="sh-t">Team sync</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p">Join your team to receive routes from your admin and send back which stores you visited.</p><button class="act" data-a="join">${IC.route}Join with a link</button><button class="act" data-a="setup">${IC.plus}Set up a new team (admin)</button><p class="sh-s" style="margin-top:12px">Without a team, everything stays on this phone only.</p>`);
+    b.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a==='join'){closeSheet(true);joinPrompt()}if(a==='setup'){closeSheet(true);setupTeam()}};
+    return;
+  }
+  const adm=isAdmin(),L=syncLabel(),p=pendingCount();
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p" id="acst"></p><button class="act" data-a="sync">${IC.reset}Sync now</button>${adm?`<button class="act" data-a="team">${IC.book}Open Team page</button><button class="act" data-a="other">${IC.copy}Use admin on another device</button>`:''}<button class="act bad" data-a="out">${IC.x}${adm?'Sign out on this device':'Leave team on this phone'}</button>`);
+  $('.sh-t',b).textContent=`${S.acct.me.name} (${adm?'admin':'helper'})`;
+  $('#acst').textContent=L.txt+(p?` · ${p} change${p>1?'s':''} waiting to send`:'')+(S.acct.err&&S.acct.err!=='offline'?` — ${S.acct.err}`:'')+(!adm&&fastMe()?' · Fast sync is on':'');
+  b.onclick=async e=>{
+    const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='x')return;
+    closeSheet(true);
+    if(a==='sync'){await sync();toast(S.acct&&!S.acct.err?'Synced':'Could not sync right now')}
+    if(a==='team')go('team');
+    if(a==='other')showLink({name:S.acct.me.name,key:S.acct.key},true);
+    if(a==='out'){
+      const ok=await confirmBox({title:adm?'Sign out on this device?':'Leave the team on this phone?',ok:adm?'Sign out':'Leave',
+        text:adm?'Team routes will be removed from this device only. Nothing is deleted from your team. You can sign in again with your admin link.':(p?`${p} change${p>1?'s have':' has'} not been sent yet and will be lost. `:'')+'Your routes will be removed from this phone. They stay with your team.'});
+      if(ok)leaveTeam(false);
+    }
+  };
+}
+function showLink(u,adminLink){
+  const link=joinLink(u.key);
+  openDlg(`<h3>${adminLink?'Admin link':'Join link for '+esc(u.name)}</h3><p>${adminLink?'Open this link on your computer or another phone to use the admin view there. Anyone with this link is the admin, so keep it private.':`Send this to ${esc(u.name)} only, for example on WhatsApp. It signs them in as ${esc(u.name)} and shows only their own routes.`}</p><div class="linkbox"></div><div class="row"><button class="btn ghost" data-r="copy">${IC.copy}Copy</button>${navigator.share?'<button class="btn ghost" data-r="share">Share…</button>':''}<button class="btn pri" data-r="ok">Done</button></div>`);
+  $('#dlgbox .linkbox').textContent=link;
+  $('#dlgbox').onclick=async e=>{
+    const r=e.target.closest('[data-r]')?.dataset.r;if(!r)return;
+    if(r==='ok'){$('#dlgbox').onclick=null;closeDlg()}
+    if(r==='copy'){try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(err){toast('Copy is not available here. Press and hold the link to copy it.')}}
+    if(r==='share'){try{await navigator.share({title:'RouteArt',text:adminLink?'RouteArt admin link':`RouteArt link for ${u.name}`,url:link})}catch(err){}}
+  };
+}
+
+/* team page (admin only) */
+const showAll=new Set();
+function ago(t){const s=(Date.now()-t)/1000;if(s<90)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return fmtDate(t)}
+const initials=n=>String(n).trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
+function avColor(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return PALETTE[h%PALETTE.length][1]}
+function renderTeam(){
+  if(!isAdmin())return go('');
+  const hs=helpers(),act=hs.filter(u=>u.status==='active'),off=hs.filter(u=>u.status!=='active');
+  $('#tsub').textContent=`${act.length} helper${act.length===1?'':'s'}`;
+  $('#tsync').textContent=syncLabel().txt;
+  const el=$('#teamlist');
+  if(!hs.length){el.innerHTML=`<div class="empty-st">${EMPTY_ART}<h2>No helpers yet</h2><p>Add a helper to get their personal join link. Send it to them, and their routes and visits will show up here.</p><button class="btn pri" data-t="add">${IC.plus}Add helper</button></div>`;return}
+  el.innerHTML=[...act,...off].map(u=>{
+    const rs=S.routes.filter(r=>r.owner===u.id),rec=rs.filter(r=>r.created>=Date.now()-LITE_MS);
+    const tot=rec.reduce((a,r)=>{const c=cnt(r);a.n+=c.n;a.v+=c.v;return a},{n:0,v:0});
+    const st=u.status!=='active'?'Removed':u.lastSeen?`Active ${ago(u.lastSeen)}`:'Has not opened the app yet';
+    const shown=showAll.has(u.id)?rs:rs.slice(0,4);
+    return `<article class="hc${u.status!=='active'?' off':''}" data-u="${esc(u.id)}"><div class="hc-h"><span class="av" style="background:${esc(avColor(u.name))}">${esc(initials(u.name))}</span><span class="tx"><b></b><span>${esc(st)}</span></span><button class="ib" data-t="menu" aria-label="Helper options">${IC.more}</button></div><div class="sum">${rs.length} route${rs.length===1?'':'s'}${tot.n?` · ${tot.v} of ${tot.n} stops visited in the last 14 days`:''}</div>${u.status==='active'?`<label class="tg fs"><span>Fast sync<small>${(S.acct.ver||1)<2?'Needs the updated Google script':'Updates every 3 s while their map is open'}</small></span><input type="checkbox" class="sw2" data-t="fast" ${u.fast?'checked':''} ${(S.acct.ver||1)<2?'disabled':''}></label>`:''}${shown.map(r=>{const c=cnt(r),p=c.n?c.v/c.n*100:0;return `<div class="hr" data-r="${esc(r.id)}"><button class="ro" data-t="open"><b></b><span>${esc(fmtDate(r.created))} · ${c.v} of ${c.n} visited</span><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button><button class="ib" data-t="exp" aria-label="Export route to Excel">${IC.download}</button></div>`}).join('')}${rs.length>shown.length?`<button class="morer" data-t="all">Show all ${rs.length} routes</button>`:''}</article>`;
+  }).join('');
+  $$('#teamlist .hc').forEach(c=>{const u=hs.find(x=>x.id===c.dataset.u);$('.hc-h b',c).textContent=u.name;$$('.hr',c).forEach(h=>{const r=S.routes.find(x=>x.id===h.dataset.r);$('.ro b',h).textContent=r?r.name:''})});
+}
+$('#teamlist').addEventListener('change',e=>{
+  const i=e.target.closest('[data-t=fast]');if(!i)return;
+  const u=helpers().find(x=>x.id===i.closest('.hc')?.dataset.u);if(!u)return;
+  const on=i.checked;
+  updUser(u,{fast:on},on?`Fast sync on for ${u.name}`:`Fast sync off for ${u.name}`).then(j=>{if(!j)renderTeam()});
+});
+$('#teamlist').addEventListener('click',e=>{
+  const b=e.target.closest('[data-t]');if(!b||b.dataset.t==='fast')return;
+  const t=b.dataset.t;if(t==='add')return addHelper();
+  const u=helpers().find(x=>x.id===b.closest('.hc')?.dataset.u);if(!u)return;
+  const rid=b.closest('.hr')?.dataset.r,r=rid&&S.routes.find(x=>x.id===rid);
+  if(t==='menu')helperMenu(u);
+  if(t==='open'&&r)go('route-'+r.id);
+  if(t==='exp'&&r)exportRoutes([r],`${u.name} ${r.name}`);
+  if(t==='all'){showAll.add(u.id);renderTeam()}
+});
+$('#baddh').onclick=()=>addHelper();
+$('#btsync').onclick=async()=>{await sync();toast(S.acct&&!S.acct.err?'Synced':'Could not sync right now')};
+async function addHelper(){
+  const v=await formBox({title:'Add helper',ok:'Add',note:'Each helper gets a personal join link. It only shows them their own routes.',fields:[{id:'n',label:'Helper name',check:x=>x?'':'Enter a name'}]});
+  if(!v)return;
+  busy('Adding helper…');
+  try{const j=await api({a:'addUser',name:v.n});S.acct.team=j.team;persist();closeDlg();renderTeam();showLink(j.user,false)}
+  catch(e){closeDlg();infoBox('Could not add helper',e.message==='offline'?'You need an internet connection to add a helper.':e.message)}
+}
+async function updUser(u,patch,okMsg){
+  busy('Saving…');
+  try{const j=await api(Object.assign({a:'updUser',id:u.id},patch));S.acct.team=j.team;persist();closeDlg();renderTeam();if(okMsg)toast(okMsg);return j}
+  catch(e){closeDlg();infoBox('Could not save',e.message==='offline'?'You need an internet connection for this.':e.message)}
+}
+function helperMenu(u){
+  const active=u.status==='active',rs=S.routes.filter(r=>r.owner===u.id);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>${active?`<button class="act" data-a="link">${IC.copy}Show join link</button><button class="act" data-a="new">${IC.plus}New route for this helper</button>`:''}${rs.length?`<button class="act" data-a="exp">${IC.download}Export all routes to Excel</button>`:''}<button class="act" data-a="ren">${IC.edit}Rename</button>${active?`<button class="act" data-a="key">${IC.reset}Replace link (old link stops working)</button><button class="act bad" data-a="rm">${IC.trash}Remove helper</button>`:`<button class="act" data-a="back">${IC.check}Restore helper</button>`}`);
+  $('.sh-t',b).textContent=u.name;
+  b.onclick=async e=>{
+    const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='x')return;
+    closeSheet(true);
+    if(a==='link')showLink(u,false);
+    if(a==='new')newRoute(u.id);
+    if(a==='exp')exportRoutes(rs,`${u.name} routes`);
+    if(a==='ren'){const v=await formBox({title:'Rename helper',fields:[{id:'n',label:'Name',value:u.name,check:x=>x?'':'Enter a name'}]});if(v)updUser(u,{name:v.n},'Renamed')}
+    if(a==='key'&&await confirmBox({title:'Replace the link?',text:`${u.name}’s current link stops working and their phone is signed out. You then send them the new link.`,ok:'Replace link',danger:false})){const j=await updUser(u,{newKey:true});const nu=j&&j.team.find(x=>x.id===u.id);if(nu)showLink(nu,false)}
+    if(a==='rm'&&await confirmBox({title:`Remove ${u.name}?`,text:`${u.name}’s link stops working and their routes are removed from their phone. Their routes stay here for you, until they expire after 3 months.`,ok:'Remove'}))updUser(u,{status:'removed'},`${u.name} removed`);
+    if(a==='back')updUser(u,{status:'active'},`${u.name} restored`);
+  };
+}
+
+/* Excel export: your import columns plus helper and visit details */
+const fmtStamp=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const safeFile=s=>String(s).replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,80)||'Route';
+async function exportRoutes(rs,file){
+  if(!rs.length)return;
+  const lite=rs.filter(r=>r.lite);
+  if(lite.length){
+    if(!teamOn())return;
+    busy('Loading routes…');lite.forEach(r=>want.add(r.id));await sync();closeDlg();
+    rs=rs.map(r=>S.routes.find(x=>x.id===r.id)).filter(Boolean);
+    if(rs.some(r=>r.lite))return infoBox('Could not load the routes','Check your internet connection and try again.');
+  }
+  let X;try{X=await loadXLSX()}catch(e){return infoBox('Could not open the Excel tools','Check your internet connection and try again.')}
+  const wb=X.utils.book_new(),used=new Set();
+  for(const r of rs){
+    const helper=teamOn()?uname(r.owner||myId()):'';
+    const rows=r.stops.map(s=>({name:s.name,address:s.address,latitude:s.lat,longitude:s.lng,Color:s.color,Helper:helper,Visited:s.visited?'Yes':'No','Visited time':s.vt?fmtStamp(s.vt):''}));
+    const ws=X.utils.json_to_sheet(rows,{header:['name','address','latitude','longitude','Color','Helper','Visited','Visited time']});
+    const base=(r.name.replace(/[\[\]:*?\/\\]/g,' ').trim()||'Route').slice(0,28);let k=base,i=2;
+    while(used.has(k.toLowerCase()))k=base.slice(0,25)+' '+(i++);
+    used.add(k.toLowerCase());X.utils.book_append_sheet(wb,ws,k);
+  }
+  try{X.writeFile(wb,safeFile(file||rs[0].name)+'.xlsx')}catch(e){toast('Export is not available here')}
+}
+
+/* which routes stops can go to, grouped by owner */
+function routeGroups(exclude){
+  const ok=x=>x!==exclude&&!x.lite;
+  if(isAdmin()){
+    const g=[{title:'My routes',owner:myId(),routes:S.routes.filter(x=>ok(x)&&x.owner===myId())}];
+    helpers().filter(u=>u.status==='active').forEach(u=>g.push({title:u.name,owner:u.id,routes:S.routes.filter(x=>ok(x)&&x.owner===u.id)}));
+    return g;
+  }
+  return [{title:'',owner:myId()||'',routes:S.routes.filter(x=>ok(x)&&mine(x))}];
+}
+function groupsHtml(groups,withNew){
+  return groups.map((g,gi)=>`${g.title?`<div class="lbl">${esc(g.title)}</div>`:''}${g.routes.map(x=>{const c=cnt(x);return `<button class="act" data-r="${esc(x.id)}">${IC.route}<span class="tx"></span><small>${c.n} stops</small></button>`}).join('')}${withNew?`<button class="act" data-new="${gi}">${IC.plus}${g.title&&isAdmin()?`New route for ${g.owner===myId()?'me':esc(g.title)}…`:'New route…'}</button>`:''}${!withNew&&!g.routes.length?'<p class="sh-s">No routes yet.</p>':''}`).join('');
+}
+function fillGroupNames(el){$$('[data-r] .tx',el).forEach(t=>{const r=S.routes.find(x=>x.id===t.parentNode.dataset.r);t.textContent=r?r.name:''})}
+function sendTo(src,to,ids,mode){
+  const pick=new Set(ids),mv=mode==='move',now=Date.now();
+  const stops=src.stops.filter(s=>pick.has(s.id)).map(s=>({...s,id:uid(),visited:mv?s.visited:false,vt:mv?s.vt:null,ut:now}));
+  if(!stops.length)return;
+  const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  S.sends.push({to,stops,day,label:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})});
+  if(mv)src.stops=src.stops.filter(s=>!pick.has(s.id));
+  save();closeCard();refreshMap();
+  toast(`${stops.length} stop${stops.length===1?'':'s'} ${mv?'moved':'copied'} to ${uname(to)}`);
+  sync();
+}
+
+/* ---------- start ---------- */
+expireOld();
+if(!location.hash&&S.last)history.replaceState(null,'','#'+S.last);
+renderTabs();
+route();
+if(teamOn()){startPolling();sync()}
+setTimeout(()=>loadXLSX().catch(()=>{}),2500);
+window.__rm={get S(){return S},get map(){return map}};
+}
+</script>
+</body>
+</html>
