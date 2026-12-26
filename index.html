@@ -94,7 +94,7 @@ body.mapmode .tabs{display:none}
     <p><span id="tsub"></span> · <span id="tsync"></span></p>
     <div class="brow">
       <button class="btn pri" id="baddh"><span data-ic="plus"></span>Add helper</button>
-      <button class="btn line" id="btsync"><span data-ic="reset"></span>Sync now</button>
+      <button class="btn line" id="btsync"><span data-ic="reset"></span>Refresh</button>
     </div>
   </header>
   <style>
@@ -111,9 +111,6 @@ body.mapmode .tabs{display:none}
   .hr .ro span{font-size:13px;color:var(--mute)}
   .hr .ro .bar{margin:6px 0 0;height:5px}
   .morer{font-size:14px;font-weight:800;color:var(--acc);padding:10px 0 4px}
-  .hc .tg.fs{border-bottom:0;border-top:1px solid var(--line);margin:6px 10px 2px 0;min-height:56px}
-  .hc .tg.fs span small{display:block;font-weight:600;font-size:12px;color:var(--mute)}
-  .hc .tg.fs input:disabled{opacity:.4}
   </style>
   <div class="scroll-y"><div id="teamlist"></div></div>
 </section>
@@ -315,9 +312,17 @@ label.f input{display:block;width:100%;margin-top:6px;height:48px;border-radius:
 .acct.ok i{background:#3ddc84}.acct.wait i{background:#f5b301}.acct.bad i{background:#ff6b6b}
 .acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .linkbox{font-size:13px;line-height:1.4;word-break:break-all;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;-webkit-user-select:all;user-select:all;max-height:120px;overflow:auto}
+label.f textarea{display:block;width:100%;margin-top:6px;min-height:120px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 12px;font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;-webkit-appearance:none;appearance:none}
 label.f select{display:block;width:100%;margin-top:6px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-size:16px}
 #mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:var(--mute);z-index:3;background:var(--bg);font-weight:700}
 .owner{display:inline-block;font-size:12px;font-weight:800;color:var(--acc);margin-right:6px}
+.offbar{position:fixed;top:calc(var(--t) + 8px);left:50%;transform:translateX(-50%);z-index:45;background:#13242e;color:#fff;border-radius:16px;padding:6px 14px;font-size:13px;font-weight:700;box-shadow:var(--sh)}
+body.mapmode .offbar{top:calc(var(--t) + 66px)}
+.offask{position:fixed;left:10px;right:10px;bottom:calc(var(--b) + 68px);z-index:44;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:12px 14px;max-width:520px;margin:0 auto}
+body.mapmode .offask{bottom:calc(var(--b) + 76px)}
+.offask p{margin:0 0 8px;font-size:15px}
+.offask .row{display:flex;gap:8px;justify-content:flex-end}
+.offrow{display:flex;gap:8px;margin:2px 0 6px;flex:none}
 /* computer and tablet layout */
 @media (min-width:900px){
   .tabs{top:0;bottom:0;right:auto;width:96px;flex-direction:column;justify-content:flex-start;gap:6px;padding:calc(var(--t) + 18px) 0 0;border-top:0;border-right:1px solid var(--line)}
@@ -343,9 +348,12 @@ body.mapmode .toast{bottom:auto;top:calc(var(--t) + 80px);left:10px;transform:no
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetbody"></div></div>
 <div id="dlg" class="dlg" hidden><div class="dlgbox" id="dlgbox" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" hidden role="status"></div>
+<div id="offbar" class="offbar" hidden role="status"></div>
+<div id="offask" class="offask" hidden role="dialog" aria-label="Offline map"><p></p><div class="row"><button type="button" class="btn sm ghost" data-o="later">Later</button><button type="button" class="btn sm pri" data-o="save">Save map</button></div></div>
 <input type="file" id="filepick" multiple accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
 <script>
 {
 'use strict';
@@ -604,7 +612,6 @@ function show(v){
   if(v==='team')renderTeam();
   if(v==='map')enterMap();
   setSync();
-  if(teamOn()&&was!==v)startPolling();
 }
 addEventListener('hashchange',route);
 $$('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v==='addr'?'addresses':b.dataset.v==='team'?'team':''));
@@ -778,8 +785,175 @@ async function exportAddr(){
   try{X.writeFile(wb,`Address_list_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.xlsx`)}catch(e){toast('Export is not available here')}
 }
 
+/* ---------- map data: online first, saved Singapore map when there is no signal ---------- */
+/* All OpenFreeMap requests go through the "ofm://" route below. Map pieces (styles, fonts,
+   symbols) are fetched fresh when online and a copy is kept; streets come from the internet
+   and, when it does not answer within a few seconds, from the Singapore map saved on the
+   phone (singapore.pmtiles, published next to the app on GitHub). */
+const OFF_FILE='singapore.pmtiles',OFF_CACHE='routeart-offline-map',ASSET_CACHE='routeart-map-assets';
+const OFF_KEY=new URL('offline-saved/singapore.pmtiles',location.href).href;
+const BLANK={version:8,glyphs:'ofm://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef1ec'}}]};
+let offPm=null,netDownUntil=0,onSaved=false,tilesFailed=false,usedRaster=false,ofmReady=false;
+const viaApp=o=>JSON.parse(JSON.stringify(o).replace(/https:\/\/tiles\.openfreemap\.org\//g,'ofm://tiles.openfreemap.org/'));
+const netOK=()=>navigator.onLine&&Date.now()>netDownUntil;
+const hasCaches=()=>'caches' in window&&!!window.pmtiles;
+async function timed(url,ms,abort){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms),stop=()=>ctl.abort();
+  if(abort)abort.signal.addEventListener('abort',stop);
+  try{return await fetch(url,{signal:ctl.signal})}
+  finally{clearTimeout(t);if(abort)abort.signal.removeEventListener('abort',stop)}
+}
+async function netOrSaved(url,abort){
+  let c=null;try{c=await caches.open(ASSET_CACHE)}catch(e){}
+  if(netOK()){
+    try{const r=await timed(url,6000,abort);if(r.ok){if(c)c.put(url,r.clone()).catch(()=>{});return r}}
+    catch(e){if(abort&&abort.signal.aborted)throw e;netDownUntil=Date.now()+15000}
+  }
+  const hit=c&&await c.match(url);if(hit)return hit;
+  throw new Error('Not available without signal');
+}
+async function savedMap(){
+  if(offPm)return offPm;
+  if(!hasCaches())return null;
+  let res=null;try{res=await (await caches.open(OFF_CACHE)).match(OFF_KEY)}catch(e){}
+  if(!res)return null;
+  const blob=await res.blob();
+  offPm=new pmtiles.PMTiles({getKey:()=>'routeart-saved-singapore',getBytes:async(o,l)=>({data:await blob.slice(o,o+l).arrayBuffer()})});
+  return offPm;
+}
+function setOnSaved(v){if(onSaved===v)return;onSaved=v;if(curView==='map')updateTop()}
+async function mapTile(url,z,x,y,abort){
+  if(netOK()){
+    try{const r=await timed(url,4000,abort);if(r.ok){setOnSaved(false);return await r.arrayBuffer()}}
+    catch(e){if(abort.signal.aborted)throw e}
+    netDownUntil=Date.now()+15000;
+  }
+  const pm=await savedMap();
+  if(pm){const t=await pm.getZxy(z,x,y);setOnSaved(true);return t&&t.data?t.data:new ArrayBuffer(0)}
+  tilesFailed=true;throw new Error('No signal and no saved map');
+}
+function ofmProtocol(params,abort){
+  return (async()=>{
+    const url=params.url.replace(/^ofm:\/\//,'https://');
+    const m=/\/planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf(\?|$)/.exec(url);
+    if(m)return {data:await mapTile(url,+m[1],+m[2],+m[3],abort)};
+    const r=await netOrSaved(url,abort);
+    if(params.type==='json')return {data:viaApp(await r.json())};
+    if(params.type==='string')return {data:await r.text()};
+    return {data:await r.arrayBuffer()};
+  })();
+}
+async function loadStyle(v){const r=await netOrSaved(STYLES[v]||STYLES.streets);return viaApp(await r.json())}
+function applyStyle(v){
+  loadStyle(v).then(st=>{if(map)map.setStyle(st,{diff:false})})
+    .catch(()=>{if(map&&!usedRaster){usedRaster=true;map.setStyle(RASTER,{diff:false});toast('Using basic map tiles')}});
+}
+function reloadStreets(){
+  if(!map)return;
+  for(const id of Object.keys(map.getStyle().sources||{})){const s=map.getSource(id);if(s&&s.type==='vector'){if(s.url&&s.setUrl)s.setUrl(s.url);else if(s.tiles&&s.setTiles)s.setTiles(s.tiles)}}
+}
+addEventListener('online',()=>{netDownUntil=0;if(tilesFailed){tilesFailed=false;reloadStreets()}if(usedRaster&&map){usedRaster=false;applyStyle(S.style)}});
+
+/* saving the Singapore map on this phone */
+let offBusy=false,offPct=0;
+const mb=b=>b>=1e6?(b/1e6).toFixed(b<1e7?1:0)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+async function offHead(){
+  try{
+    const r=await fetch(OFF_FILE,{method:'HEAD',cache:'no-store'});
+    if(r.status===404)return {none:true};
+    if(!r.ok)return null;
+    const size=+r.headers.get('content-length')||0;
+    return {tag:r.headers.get('etag')||`${r.headers.get('last-modified')}|${size}`,size};
+  }catch(e){return null}
+}
+async function offSavedOk(){try{return !!(await (await caches.open(OFF_CACHE)).match(OFF_KEY))}catch(e){return false}}
+function offShow(){
+  const bar=$('#offbar');
+  if(offBusy){bar.hidden=false;bar.textContent=`Saving offline map · ${offPct}%`}else bar.hidden=true;
+  if(sheetKind==='opt'&&$('#offst'))renderOffSection();
+}
+async function offDownload(manual){
+  if(offBusy||!hasCaches())return;
+  offBusy=true;offPct=0;offShow();hideOffAsk();
+  try{
+    const h=await offHead();
+    if(!h)throw new Error('offline');
+    if(h.none)throw new Error('none');
+    if(S.offmap&&S.offmap.tag===h.tag&&await offSavedOk()){if(manual)toast('Your offline map is up to date');return}
+    const r=await fetch(OFF_FILE,{cache:'no-store'});
+    if(!r.ok||!r.body)throw new Error('offline');
+    const total=+r.headers.get('content-length')||h.size||0,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=total?Math.min(99,Math.floor(got/total*100)):0;if(p!==offPct){offPct=p;offShow()}}
+    const blob=new Blob(parts,{type:'application/octet-stream'});
+    const magic=String.fromCharCode(...new Uint8Array(await blob.slice(0,7).arrayBuffer()));
+    if(magic!=='PMTiles')throw new Error('bad');
+    await (await caches.open(OFF_CACHE)).put(OFF_KEY,new Response(blob,{headers:{'Content-Type':'application/octet-stream'}}));
+    offPm=null;S.offmap={tag:h.tag,size:blob.size,saved:Date.now()};S.offAvail=h;delete S.offAsk;persist();
+    await offKeepMapPieces();
+    toast('Offline map saved. It is used automatically when there is no signal.');
+  }catch(e){
+    if(manual)toast(e.message==='none'?'The offline map has not been added on GitHub yet':e.message==='bad'?'The offline map file on GitHub is not valid':'Could not save the offline map. Try again on Wi-Fi.');
+  }finally{offBusy=false;offShow()}
+}
+/* also keep the map styles, symbols and lettering, so every map style works offline */
+async function offKeepMapPieces(){
+  const fonts=new Set(['Noto Sans Regular','Noto Sans Bold','Noto Sans Italic']);
+  for(const v of Object.keys(STYLES)){
+    try{
+      const st=await (await netOrSaved(STYLES[v])).json();
+      for(const s of Object.values(st.sources||{}))if(s.url)await netOrSaved(s.url).catch(()=>{});
+      const sp=typeof st.sprite==='string'?[st.sprite]:(st.sprite||[]).map(x=>x.url);
+      for(const b of sp)for(const f of ['.json','.png','@2x.json','@2x.png'])await netOrSaved(b+f).catch(()=>{});
+      for(const l of st.layers||[]){const f=l.layout&&l.layout['text-font'];if(Array.isArray(f)&&f.every(x=>typeof x==='string'))fonts.add(f.join(','))}
+      if(st.glyphs)for(const f of fonts)for(const rg of ['0-255','256-511','8192-8447'])await netOrSaved(st.glyphs.replace('{fontstack}',f).replace('{range}',rg)).catch(()=>{});
+    }catch(e){}
+  }
+}
+async function offRemove(){
+  if(!await confirmBox({title:'Remove the offline map?',text:'This phone will only show streets when it has signal. You can save the map again any time.',ok:'Remove'}))return;
+  try{await (await caches.open(OFF_CACHE)).delete(OFF_KEY)}catch(e){}
+  offPm=null;S.offmap=null;persist();renderOffSection();toast('Offline map removed');
+}
+function renderOffSection(){
+  const st=$('#offst'),b=$('#offsave'),d=$('#offdel');if(!st)return;
+  const s=S.offmap,a=S.offAvail,newer=s&&a&&a.tag&&a.tag!==s.tag;
+  d.hidden=!s||offBusy;b.disabled=offBusy;
+  if(!hasCaches()){st.textContent='Not available in this browser.';b.hidden=true;d.hidden=true;return}
+  if(offBusy){st.textContent=`Saving… ${offPct}%`;b.textContent='Saving…';return}
+  if(s){st.textContent=`Saved ${fmtDate(s.saved)} · ${mb(s.size)}. Used automatically when there is no signal.${newer?' A newer map is ready.':''}`;b.textContent=newer?'Update now':'Check for update';return}
+  if(a&&a.none){st.textContent='Not set up yet. Your admin adds it on GitHub (see the offline map guide).';b.textContent='Check again';return}
+  st.textContent=`Not saved on this phone${a&&a.size?` (${mb(a.size)})`:''}. Best saved on Wi-Fi.`;b.textContent='Save now';
+}
+function hideOffAsk(){$('#offask').hidden=true}
+function offAskShow(h){
+  const box=$('#offask');
+  $('p',box).textContent=S.offmap?`A newer offline map of Singapore is ready (${mb(h.size)}). Update it now? Best on Wi-Fi.`:`Save the Singapore map on this phone for places without signal? ${mb(h.size)}, best on Wi-Fi.`;
+  $('[data-o=save]',box).textContent=S.offmap?'Update':'Save map';
+  box.hidden=false;
+}
+$('#offask').addEventListener('click',e=>{
+  const o=e.target.closest('[data-o]')?.dataset.o;if(!o)return;
+  hideOffAsk();
+  if(o==='save')offDownload(true);else{S.offAsk=Date.now();persist()}
+});
+/* check GitHub for the map now and then; save it by itself on Android Wi-Fi, otherwise ask */
+async function offAuto(force){
+  if(!hasCaches()||offBusy)return;
+  const now=Date.now();
+  if(S.offmap&&!await offSavedOk()){S.offmap=null;persist()}
+  if(!force&&S.offChecked&&now-S.offChecked<12*3600e3)return;
+  const h=await offHead();if(!h)return;
+  S.offChecked=now;S.offAvail=h;persist();
+  if(h.none||(S.offmap&&S.offmap.tag===h.tag))return;
+  const c=navigator.connection;
+  if(c&&(c.type==='wifi'||c.type==='ethernet')&&!c.saveData)return offDownload(false);
+  if(S.offAsk&&now-S.offAsk<3*864e5)return;
+  offAskShow(h);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')offAuto(false)});
+
 /* ---------- map ---------- */
-let map=null,needFit=false,gotStyle=false,fellBack=false,selId=null;
+let map=null,needFit=false,selId=null;
 function showMapMsg(t){const m=$('#mapmsg');m.textContent=t;m.hidden=false}
 function hideMapMsg(){$('#mapmsg').hidden=true}
 function enterMap(){
@@ -789,26 +963,26 @@ function enterMap(){
   else{map.resize();refreshMap();fitAll(true)}
   if(S.gps)startGps();
   if(r.lite){
-    showMapMsg('Loading route…');want.add(r.id);
-    sync().then(()=>{const x=cur();if(curView!=='map'||!x||x.id!==r.id)return;if(x.lite)showMapMsg('Could not load this route. Check your internet connection and try again.');else{hideMapMsg();refreshMap();fitAll(true)}});
+    showMapMsg('Loading route…');
+    loadRoute(r).then(()=>{const x=cur();if(curView!=='map'||!x||x.id!==r.id)return;if(x.lite)showMapMsg('Could not load this route. Check your internet connection and try again.');else{hideMapMsg();refreshMap();fitAll(true)}});
   }
 }
 function initMap(){
   if(!window.maplibregl){const e=$('#maperr');e.hidden=false;e.innerHTML='<div><b>The map could not load.</b><br>Check your internet connection, then close and reopen the app. Your routes are saved.</div>';return}
-  needFit=true;gotStyle=false;
-  map=new maplibregl.Map({container:'map',style:STYLES[S.style]||STYLES.streets,center:SG,zoom:10.6,attributionControl:{compact:true},pitchWithRotate:false,touchPitch:false,maxPitch:0,dragRotate:true,fadeDuration:150});
+  needFit=true;
+  if(!ofmReady){maplibregl.addProtocol('ofm',ofmProtocol);ofmReady=true}
+  map=new maplibregl.Map({container:'map',style:BLANK,center:SG,zoom:10.6,attributionControl:{compact:true},pitchWithRotate:false,touchPitch:false,maxPitch:0,dragRotate:true,fadeDuration:150});
   map.touchZoomRotate.enableRotation();
-  const fbT=setTimeout(()=>{if(!gotStyle)fallback()},12000);
-  map.on('style.load',()=>{gotStyle=true;clearTimeout(fbT);addLayers();refreshMap();if(me)setAcc(me);if(needFit){needFit=false;fitAll(true)}});
-  map.on('error',e=>{if(!gotStyle)fallback();else console.warn(e&&e.error)});
+  map.on('style.load',()=>{addLayers();refreshMap();if(me)setAcc(me);if(needFit){needFit=false;fitAll(true)}});
+  map.on('error',e=>console.warn(e&&e.error&&e.error.message));
+  applyStyle(S.style);
   map.on('styleimagemissing',onMissing);
   map.on('rotate',updCompass);
   map.on('click',onMapClick);
   map.on('dragstart',()=>{if(follow){follow=false;updGps()}});
   updCompass();
 }
-function fallback(){if(fellBack||!map)return;fellBack=true;gotStyle=false;map.setStyle(RASTER,{diff:false});toast('Using basic map tiles')}
-function setMapStyle(v){if(!map||!STYLES[v])return;S.style=v;save();gotStyle=false;fellBack=false;map.setStyle(STYLES[v],{diff:false})}
+function setMapStyle(v){if(!map||!STYLES[v])return;S.style=v;save();loadStyle(v).then(st=>{usedRaster=false;map.setStyle(st,{diff:false})}).catch(()=>toast('That map style can’t load without signal'))}
 function pinImg(hex,v){
   const W=30,H=40,R=3,c=document.createElement('canvas');c.width=W*R;c.height=H*R;
   const g=c.getContext('2d');g.scale(R,R);
@@ -890,7 +1064,7 @@ function updateTop(){
   const r=cur();if(!r)return;
   const {n,v}=cnt(r);
   $('#rname').textContent=(teamOn()&&r.owner&&r.owner!==myId()?uname(r.owner)+' · ':'')+r.name;
-  $('#rprog').textContent=`${v} of ${n} visited`;
+  $('#rprog').textContent=`${v} of ${n} visited`+(onSaved?' · offline map':'');
   $('#rbar').style.width=(n?v/n*100:0)+'%';
   $('#blistt').textContent=`Stops (${n-v})`;
 }
@@ -1053,7 +1227,7 @@ function updSel(){
 function pickDest(mode){
   const r=cur();if(!r)return;
   const ids=[...lf.sel],n=ids.length,mv=mode==='move';
-  const gs=routeGroups(r),mates=teamOn()&&!isAdmin()?team():[];
+  const gs=routeGroups(r),mates=teamOn()&&!isAdmin()?team().filter(u=>u.status==='active'&&u.id!==myId()):[];
   sheetKind='dest';
   const b=openSheet(`<div class="sh-h"><div class="sh-t">${mv?'Move':'Copy'} ${n} stop${n>1?'s':''} to…</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s">${mv?'They leave this route and keep their visited marks.':'They stay in this route too. The copies start as not visited.'}</p>${groupsHtml(gs,true)}${mates.length?`<div class="lbl">Send to a teammate</div>${mates.map(u=>`<button class="act" data-send="${esc(u.id)}">${IC.team}<span class="tx"></span>${u.role==='admin'?'<small>admin</small>':''}</button>`).join('')}<p class="sh-s">They get the stops in a route called “From ${esc(S.acct.me.name)}”. You won’t see their routes.</p>`:''}`);
   fillGroupNames(b);
@@ -1121,8 +1295,9 @@ function openAdd(){
 function openOptions(){
   const r=cur();if(!r)return;sheetKind='opt';
   const hid=new Set(r.hidden||[]);
-  const b=openSheet(`<div class="sh-h"><div class="sh-t">Map options</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Show pin colours</div>${colorCounts(r.stops).map(c=>`<label class="tg"><i class="dot" style="background:${esc(c.hex)}"></i><span></span><small>${c.n}</small><input type="checkbox" class="sw2" data-c="${esc(c.label)}" ${hid.has(c.label)?'':'checked'}></label>`).join('')||'<p class="sh-s">No stops yet.</p>'}<label class="tg"><span>Hide visited stops</span><input type="checkbox" class="sw2" id="hv" ${r.hideVisited?'checked':''}></label><div class="lbl">Map style</div><div class="seg" id="mst">${[['streets','Streets'],['light','Light'],['dark','Dark']].map(([k,t])=>`<button data-v="${k}" class="${S.style===k?'on':''}">${t}</button>`).join('')}</div><div class="lbl">Route</div><button class="act" data-a="xfer">${IC.next}Copy or move stops…</button>${isAdmin()?`<button class="act" data-a="give">${IC.give}Give this route to a helper…</button>`:''}<button class="act" data-a="exp">${IC.download}Export to Excel</button><button class="act" data-a="ren">${IC.edit}Rename route</button><button class="act" data-a="clr">${IC.reset}Clear all visited marks</button><button class="act bad" data-a="del">${IC.trash}Delete route</button><p class="sh-s" style="margin-top:12px">Turn the map with two fingers. Tap the compass to point north again.</p>`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t">Map options</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Show pin colours</div>${colorCounts(r.stops).map(c=>`<label class="tg"><i class="dot" style="background:${esc(c.hex)}"></i><span></span><small>${c.n}</small><input type="checkbox" class="sw2" data-c="${esc(c.label)}" ${hid.has(c.label)?'':'checked'}></label>`).join('')||'<p class="sh-s">No stops yet.</p>'}<label class="tg"><span>Hide visited stops</span><input type="checkbox" class="sw2" id="hv" ${r.hideVisited?'checked':''}></label><div class="lbl">Map style</div><div class="seg" id="mst">${[['streets','Streets'],['light','Light'],['dark','Dark']].map(([k,t])=>`<button data-v="${k}" class="${S.style===k?'on':''}">${t}</button>`).join('')}</div><div class="lbl">Offline map (Singapore)</div><p class="sh-s" id="offst" style="margin:0 0 6px"></p><div class="offrow"><button type="button" class="btn sm" id="offsave" data-a="offsave">Save now</button><button type="button" class="btn sm ghost" id="offdel" data-a="offdel">Remove</button></div><div class="lbl">Route</div><button class="act" data-a="xfer">${IC.next}Copy or move stops…</button>${isAdmin()?`<button class="act" data-a="give">${IC.give}Give this route to a helper…</button>`:''}<button class="act" data-a="exp">${IC.download}Export to Excel</button><button class="act" data-a="ren">${IC.edit}Rename route</button><button class="act" data-a="clr">${IC.reset}Clear all visited marks</button><button class="act bad" data-a="del">${IC.trash}Delete route</button><p class="sh-s" style="margin-top:12px">Turn the map with two fingers. Tap the compass to point north again.</p>`);
   $$('.tg [data-c]',b).forEach(i=>i.parentNode.querySelector('span').textContent=i.dataset.c);
+  renderOffSection();if(!offBusy)offHead().then(h=>{if(h){S.offAvail=h;persist();renderOffSection()}});
   b.onchange=e=>{
     const i=e.target;
     if(i.dataset.c!=null){const set=new Set(r.hidden||[]);i.checked?set.delete(i.dataset.c):set.add(i.dataset.c);r.hidden=[...set]}
@@ -1134,6 +1309,8 @@ function openOptions(){
     if(st){setMapStyle(st.dataset.v);$$('#mst button',b).forEach(x=>x.classList.toggle('on',x===st));return}
     const a=e.target.closest('[data-a]')?.dataset.a;
     if(!a||a==='x')return;
+    if(a==='offsave')return offDownload(true);
+    if(a==='offdel')return offRemove();
     closeSheet(true);
     if(a==='xfer')return openList(true);
     if(a==='give')return giveRoute(r);
@@ -1194,15 +1371,31 @@ function setAcc(m){
 }
 function updGps(){const b=$('#bgps');b.classList.toggle('on',watch!==null&&follow);b.classList.toggle('track',watch!==null&&!follow)}
 
-/* ---------- team sync ---------- */
-/* Each phone keeps a full copy of the routes it may see. Changes are tracked per stop
-   (with the time they were made), sent to the Google Sheet script, and merged there:
-   the most recent change to a stop wins. The script decides who may see which route. */
-const DAY=864e5,KEEP_MS=90*DAY,LITE_MS=14*DAY;
-S.dels=S.dels||[];S.sends=S.sends||[];
+/* ---------- team sync (Firebase) ---------- */
+/* Every phone keeps its own copy of the routes it may see, so RouteArt works without signal.
+   Changes are tracked per stop and written to Firebase (Cloud Firestore). Each phone keeps one
+   live connection open and gets other phones' changes within a second or two. Firebase's
+   security rules decide what each phone may read: a helper can only ever load their own routes.
+     m/{member}              name, role, on, kv        the team list
+     m/{member}/routes/{id}  one route: name, cd (created), ut (last change), s (stops)
+     k/{member}              the member's link key      admin only
+     d/{device}              which member this device signed in as
+     sends/{id}              stops a helper sent to a teammate
+     seen/{member}           when the member last had the app open
+     cfg/team                written once, when the team is created */
+const DAY=864e5,KEEP_MS=90*DAY,LITE_MS=14*DAY,SEEN_MS=5*60e3,HK_MS=12*36e5,MARGIN=10*60e3;
+const FBV='https://www.gstatic.com/firebasejs/12.19.0/';
+if(S.acct&&S.acct.url&&!S.acct.fb){
+  /* signed in with the old Google Sheet version: keep the routes on this phone as its own */
+  S.routes=S.routes.filter(r=>!r.lite);
+  for(const r of S.routes){for(const k of ['owner','srv','rev','chg','chgIn','n','v','ut','lite'])delete r[k];r.stops.forEach(s=>delete s.ut)}
+  S.acct=null;S.moved=1;S.dels=[];S.sends=[];
+}
+S.dels=Array.isArray(S.dels)?S.dels.filter(d=>d&&d.id&&d.o):[];
+S.sends=Array.isArray(S.sends)?S.sends.filter(x=>x&&x.sid&&x.to):[];
 S.routes.forEach(r=>{if(r.chgIn){r.chg=r.chg||{s:{},g:{},m:0};mergeChg(r.chg,r.chgIn);delete r.chgIn}});
 const myId=()=>S.acct&&S.acct.me?S.acct.me.id:null;
-const teamOn=()=>!!(S.acct&&S.acct.key&&S.acct.url);
+const teamOn=()=>!!(S.acct&&S.acct.key&&S.acct.fb&&S.acct.mid);
 const isAdmin=()=>teamOn()&&!!S.acct.me&&S.acct.me.role==='admin';
 const mine=r=>!teamOn()||!r.owner||r.owner===myId();
 const myRoutes=()=>S.routes.filter(mine);
@@ -1214,125 +1407,204 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform===
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 const hasChg=c=>!!(c&&(c.m||Object.keys(c.s).length||Object.keys(c.g).length));
 function mergeChg(into,c){if(!c)return;for(const k in c.s)if(!(k in into.g))into.s[k]=1;for(const k in c.g)if(!(k in into.s))into.g[k]=Math.max(into.g[k]||0,c.g[k]);if(c.m)into.m=1}
+function pendOf(r){const P={s:{},g:{},m:0};for(const c of [r.chg,r.chgIn])if(c){Object.assign(P.s,c.s);Object.assign(P.g,c.g);if(c.m)P.m=1}return P}
+const busyRoute=r=>hasChg(r.chg)||!!r.chgIn;
 function ready(r){if(r&&r.lite){toast('This route is still loading');return false}return !!r}
+function rnd(n){const a=new Uint8Array(n),c='abcdefghijkmnpqrstuvwxyz23456789';crypto.getRandomValues(a);let s='';for(const x of a)s+=c[x%32];return s}
 
-/* change tracking */
+/* change tracking: what this phone changed since the last look */
 const BASE=new Map();
 const stopSig=s=>JSON.stringify([s.key,s.name,s.address,s.lat,s.lng,s.color,s.hex,!!s.visited,s.vt||null]);
 const metaSig=r=>JSON.stringify([r.name,r.owner||'']);
-function setBase(r){BASE.set(r.id,{meta:metaSig(r),stops:new Map((r.stops||[]).map(s=>[s.id,stopSig(s)])),srv:!!r.srv})}
+function setBase(r){BASE.set(r.id,{meta:metaSig(r),stops:new Map((r.stops||[]).map(s=>[s.id,stopSig(s)])),srv:!!r.srv,o:r.so||r.owner||''})}
 function commitAll(){
-  const now=Date.now(),seen=new Set();
+  const seen=new Set();
   for(const r of S.routes){
     seen.add(r.id);
     if(r.lite)continue;
     let b=BASE.get(r.id);
     if(!b){if(r.srv){setBase(r);continue}b={meta:'',stops:new Map()}}
     const c=r.chg||(r.chg={s:{},g:{},m:0});
-    const ms=metaSig(r);if(ms!==b.meta){c.m=1;r.ut=now}
+    const ms=metaSig(r);if(ms!==b.meta)c.m=1;
     const cm=new Map();
-    for(const s of r.stops){const g=stopSig(s);cm.set(s.id,g);if(b.stops.get(s.id)!==g){s.ut=now;c.s[s.id]=1;delete c.g[s.id]}}
-    for(const id of b.stops.keys())if(!cm.has(id)){c.g[id]=now;delete c.s[id]}
-    BASE.set(r.id,{meta:ms,stops:cm,srv:!!r.srv});
+    for(const s of r.stops){const g=stopSig(s);cm.set(s.id,g);if(b.stops.get(s.id)!==g){c.s[s.id]=1;delete c.g[s.id]}}
+    for(const id of b.stops.keys())if(!cm.has(id)){c.g[id]=1;delete c.s[id]}
+    BASE.set(r.id,{meta:ms,stops:cm,srv:!!r.srv,o:r.so||r.owner||''});
   }
-  for(const [id,b] of [...BASE])if(!seen.has(id)){BASE.delete(id);if(b.srv&&teamOn()&&!S.dels.includes(id))S.dels.push(id)}
-}
-function mergeStops(base,patch){
-  const m=new Map();for(const s of base.stops||[])if(s&&s.id&&!m.has(s.id))m.set(s.id,s);
-  const gone=Object.assign({},base.gone||{});
-  for(const [id,u] of Object.entries(patch.gone||{})){const ut=+u||0,c=m.get(id);if(c&&(c.ut||0)>ut)continue;m.delete(id);if(!(gone[id]>=ut))gone[id]=ut}
-  for(const s of patch.stops||[]){const c=m.get(s.id),ut=s.ut||0;if(c&&(c.ut||0)>ut)continue;if(gone[s.id]&&gone[s.id]>ut)continue;delete gone[s.id];m.set(s.id,s)}
-  return {stops:[...m.values()],gone};
+  for(const [id,b] of [...BASE])if(!seen.has(id)){BASE.delete(id);if(b.srv&&teamOn()&&b.o&&!S.dels.some(d=>d.id===id))S.dels.push({id,o:b.o})}
 }
 function expireOld(){
   const now=Date.now();
   S.routes=S.routes.filter(r=>{if(r.created&&r.created<now-KEEP_MS){BASE.delete(r.id);return false}return true});
-  for(const r of S.routes)if(r.srv&&!r.lite&&r.created<now-LITE_MS&&r.id!==curId&&!hasChg(r.chg)){const c=cnt(r);r.n=c.n;r.v=c.v;r.lite=true;r.stops=[];setBase(r)}
+  for(const r of S.routes)if(r.srv&&!r.lite&&(r.ut||r.created||now)<now-LITE_MS&&r.id!==curId&&!busyRoute(r)){const c=cnt(r);r.n=c.n;r.v=c.v;r.lite=true;r.stops=[];setBase(r)}
+}
+/* one stop is stored as a short text: [name, address, lat, lng, colour, hex, visited, visited time, key] */
+const encStop=s=>JSON.stringify([s.name,s.address||'',s.lat,s.lng,s.color,s.hex,s.visited?1:0,s.vt||0,s.key&&s.key!==keyOf(s.name)?s.key:'']);
+function decStop(id,t){
+  try{const a=JSON.parse(t);if(!Array.isArray(a)||!isFinite(a[2])||!isFinite(a[3]))return null;
+    const name=String(a[0]??'');
+    return {id,key:a[8]||keyOf(name),name,address:String(a[1]??''),lat:+a[2],lng:+a[3],color:String(a[4]||'Blue'),hex:String(a[5]||HEX.blue),visited:!!a[6],vt:+a[7]||null}}
+  catch(e){return null}
 }
 
-/* talking to the Google Sheet script */
-function okUrl(u){return /^https:\/\/script\.google(usercontent)?\.com\//.test(u)||(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(u))}
-async function apiAt(url,body,opt){
-  if(!okUrl(url))throw Object.assign(new Error('That is not a Google script link.'),{server:true});
-  const txt=JSON.stringify(body),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
-  let res;
-  try{res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:txt,signal:ctl.signal,keepalive:!!(opt&&opt.keepalive&&txt.length<60000)})}
-  catch(e){throw new Error('offline')}
-  finally{clearTimeout(tm)}
-  let j;try{j=await res.json()}catch(e){throw Object.assign(new Error('The Google script did not answer properly. Check that it is deployed for “Anyone”.'),{server:true})}
-  if(!j||!j.ok)throw Object.assign(new Error((j&&j.err)||'Sync failed'),{server:true});
-  return j;
+/* Firebase: loaded only when this device is in a team */
+let FB=null,fbP=null,teamUp=false,teamRun=null,conn=null,pushT=null,seenT=null,lastSeenW=0;
+const LS=new Map(),IF=new Map(),BUSY=new Set(),FAILS=new Map(),KEYS=new Map(),SEEN=new Map();
+let LIS={T0:0,unsynced:0,teamOk:false,cand:0};
+/* the newest change this phone has fully caught up with (server time), so next time only newer changes are loaded */
+function bumpSeen(t){if(t>LIS.cand)LIS.cand=t;const A=S.acct;if(A&&LIS.teamOk&&LIS.unsynced===0&&LIS.cand>(A.seenUt||0)){A.seenUt=LIS.cand;persist();return true}return false}
+const cfgKey=c=>c.p+'|'+c.a;
+const fbConf=c=>Object.assign({apiKey:c.a,authDomain:c.d||c.p+'.firebaseapp.com',projectId:c.p},c.i?{appId:c.i}:{});
+const tms=t=>t&&typeof t.toMillis==='function'?t.toMillis():(+t||0);
+const within=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('timeout'),{code:'unavailable'})),ms))]);
+async function fbStart(c){
+  const key=cfgKey(c);
+  if(FB&&FB.key===key)return FB;
+  if(fbP&&fbP.key===key)return fbP.p;
+  const p=(async()=>{
+    if(FB){const o=FB;FB=null;teamUp=false;stopListen();try{await o.F.terminate(o.db)}catch(e){}try{await o.A.deleteApp(o.app)}catch(e){}}
+    const [A,U,F]=await Promise.all(['app','auth','firestore'].map(m=>import(FBV+'firebase-'+m+'.js')));
+    const app=A.initializeApp(fbConf(c),'routeart');
+    const auth=U.initializeAuth(app,{persistence:[U.indexedDBLocalPersistence,U.browserLocalPersistence]});
+    const db=F.initializeFirestore(app,{localCache:F.memoryLocalCache(),ignoreUndefinedProperties:true});
+    if(c.emu&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){const [h,pt]=c.emu.f.split(':');F.connectFirestoreEmulator(db,h,+pt);U.connectAuthEmulator(auth,'http://'+c.emu.a,{disableWarnings:true})}
+    return FB={A,U,F,app,auth,db,key};
+  })();
+  fbP={key,p};
+  try{return await p}catch(e){throw Object.assign(e||{},{code:(e&&e.code)||'unavailable'})}finally{if(fbP&&fbP.p===p)fbP=null}
 }
-const api=(body,opt)=>apiAt(S.acct.url,Object.assign({t:S.acct.key},body),opt);
-let syncRun=null,syncAgain=false,syncing=false,pushT=null,pollT=null;
-const want=new Set();
-function schedulePush(){if(!teamOn())return;clearTimeout(pushT);pushT=setTimeout(()=>sync(),400)}
-function sync(){
-  if(!teamOn())return Promise.resolve();
-  if(syncRun){syncAgain=true;return syncRun.then(()=>syncRun)}
-  syncRun=doSync().finally(()=>{syncRun=null;if(syncAgain){syncAgain=false;sync()}});
-  return syncRun;
+async function fbUser(fb){
+  await fb.auth.authStateReady();
+  if(fb.auth.currentUser)return fb.auth.currentUser;
+  return (await fb.U.signInAnonymously(fb.auth)).user;
 }
-async function doSync(){
-  clearTimeout(pushT);
-  expireOld();commitAll();
-  const A=S.acct,push={routes:[],dels:S.dels.slice(),sends:S.sends.slice()},taken=[];
-  for(const r of S.routes){
-    if(r.lite||!hasChg(r.chg))continue;
-    if(!r.owner)r.owner=myId();
-    const c=r.chg;
-    push.routes.push({id:r.id,owner:r.owner,name:r.name,created:r.created,ut:r.ut||r.created||Date.now(),stops:r.stops.filter(s=>c.s[s.id]),gone:c.g});
-    r.chgIn=c;r.chg={s:{},g:{},m:0};taken.push(r);
-  }
-  const wantIds=[...want];
-  syncing=true;setSync();
-  try{
-    const j=await api({a:'sync',since:A.rev||0,push,want:wantIds},{keepalive:document.visibilityState==='hidden'});
-    if(S.acct!==A)return;
-    taken.forEach(r=>delete r.chgIn);
-    S.dels=S.dels.filter(id=>!push.dels.includes(id));
-    S.sends=S.sends.slice(push.sends.length);
-    wantIds.forEach(id=>want.delete(id));
-    (j.rejected||[]).forEach(id=>{const r=S.routes.find(x=>x.id===id);if(r)r.chg={s:{},g:{},m:0}});
-    const res=applyPull(j);
-    A.last=Date.now();A.err='';
-    persist();syncing=false;setSync();afterPull(res);
-  }catch(e){
-    taken.forEach(r=>{if(r.chgIn){mergeChg(r.chg,r.chgIn);delete r.chgIn}});
-    syncing=false;
-    if(S.acct!==A)return;
-    A.err=e.server?e.message:'offline';
-    persist();setSync();
-    if(e.server&&/not valid any more|switched off|Not signed in/i.test(e.message))kickedOut(e.message);
-  }
+const dref=(...p)=>FB.F.doc(FB.db,...p);
+const cref=(...p)=>FB.F.collection(FB.db,...p);
+const rref=(o,id)=>dref('m',o,'routes',id);
+function fbErr(e){
+  const c=String((e&&e.code)||''),m=String((e&&e.message)||'');
+  if(c==='resource-exhausted')return 'Firebase’s free daily limit was reached. Sync starts again after 3–4 pm Singapore time. Your changes are kept on this phone.';
+  if(/operation-not-allowed|admin-restricted/.test(c))return 'Anonymous sign-in is not turned on. In Firebase, open Authentication → Sign-in method and turn on Anonymous (setup guide, step 3).';
+  if(/api-key|invalid-api|app-not-authorized|project-not-found/.test(c))return 'Firebase did not accept these settings. Copy the firebaseConfig block again from the Firebase console.';
+  if(c==='permission-denied')return 'Firebase refused access. Check that the security rules from the setup guide are published (step 4).';
+  if((c==='not-found'||c==='failed-precondition')&&/database/i.test(m))return 'The Firestore database was not found. Create it in the Firebase console (setup guide, step 2).';
+  if(/unavailable|network|deadline|timeout/.test(c)||!navigator.onLine)return 'offline';
+  return m||'Something went wrong';
 }
-function applyPull(j){
-  const A=S.acct,wasFast=fastMe();A.me=j.me||A.me;if(j.team)A.team=j.team;A.ver=j.version||1;
-  if(fastMe()!==wasFast)setTimeout(startPolling,0);
-  const first=!A.rev;A.rev=j.rev;
-  const out={newOnes:0,changed:new Set()};
-  if(j.same)return out;
-  const loc=new Map(S.routes.map(r=>[r.id,r]));
-  for(const sr of j.routes||[]){
-    let r=loc.get(sr.id);
-    if(!r){r={id:sr.id,stops:[],hidden:[],hideVisited:false};S.routes.push(r);loc.set(r.id,r);if(!first&&sr.owner===myId())out.newOnes++}
-    const pend=hasChg(r.chg);
-    r.owner=sr.owner;r.created=sr.created;r.srv=true;r.rev=sr.rev;r.n=sr.n;r.v=sr.v;
-    if(!(pend&&r.chg.m)){r.name=sr.name;r.ut=sr.ut}
-    if(sr.lite){if(!pend){r.lite=true;r.stops=[]}}
-    else{
-      let d={stops:sr.stops||[],gone:sr.gone||{}};
-      if(pend)d=mergeStops(d,{stops:r.stops.filter(s=>r.chg.s[s.id]),gone:r.chg.g});
-      r.stops=d.stops;r.lite=false;
+
+/* start: sign in, listen, send what is waiting */
+function teamStart(){
+  if(!teamOn()||teamUp)return Promise.resolve();
+  if(teamRun)return teamRun;
+  const A=S.acct;
+  teamRun=(async()=>{
+    try{
+      const fb=await fbStart(A.fb);
+      const u=await fbUser(fb);
+      if(S.acct!==A)return;
+      if(A.uid!==u.uid){await within(fb.F.setDoc(dref('d',u.uid),{m:A.mid,k:A.key,t:Date.now()}),20000);A.uid=u.uid;persist()}
+      if(S.acct!==A)return;
+      teamUp=true;A.err='';
+      listen();pushAll();seenTick(true);
+      setTimeout(housekeep,8000);
+    }catch(e){
+      if(S.acct!==A)return;
+      if(e&&e.code==='permission-denied'){kickedOut('Your link was switched off or replaced by the admin');return}
+      A.err=fbErr(e);setSync();
     }
-    setBase(r);out.changed.add(r.id);
+  })().finally(()=>{teamRun=null;setSync()});
+  return teamRun;
+}
+function teamStop(){teamUp=false;clearTimeout(pushT);clearTimeout(seenT);stopListen();conn=null}
+function stopListen(){for(const u of LS.values())try{u()}catch(e){}LS.clear()}
+function relisten(full){if(!teamUp)return teamStart();if(full)S.acct.seenUt=0;stopListen();listen()}
+function listen(){
+  const A=S.acct,F=FB.F;
+  stopListen();
+  const fresh=A.seenUt&&A.seenUt>Date.now()-LITE_MS+DAY;
+  LIS={T0:fresh?A.seenUt-MARGIN:0,unsynced:0,teamOk:false,cand:0};
+  LS.set('m',F.onSnapshot(cref('m'),onTeam,listenErr));
+  LS.set('in',F.onSnapshot(F.query(cref('sends'),F.where('to','==',A.mid)),onSends,listenErr));
+  if(isAdmin()){LS.set('k',F.onSnapshot(cref('k'),onKeys,listenErr));LS.set('seen',F.onSnapshot(cref('seen'),onSeen,listenErr))}
+  else LS.set('seen',F.onSnapshot(dref('seen',A.mid),d=>onSeen({docs:d.exists()?[d]:[],metadata:d.metadata}),listenErr));
+  routeListen(A.mid);
+  if(isAdmin())team().forEach(u=>routeListen(u.id));
+}
+function listenErr(e){
+  if(!teamOn())return;
+  if(e&&e.code==='permission-denied')return checkAccess();
+  S.acct.err=fbErr(e);setSync();
+  setTimeout(()=>{if(teamUp)relisten(false)},60000);
+}
+/* Routes changed since this phone last looked (all of them the first time, or after two weeks away) */
+function routeListen(mid){
+  if(LS.has('r:'+mid))return;
+  const A=S.acct,F=FB.F,T0=LIS.T0,col=cref('m',mid,'routes');
+  const q=T0?F.query(col,F.where('ut','>=',F.Timestamp.fromMillis(T0))):col;
+  let synced=false;LIS.unsynced++;
+  LS.set('r:'+mid,F.onSnapshot(q,{includeMetadataChanges:true},snap=>{
+    if(S.acct!==A)return;
+    const fromCache=snap.metadata.fromCache;
+    if(mid===A.mid){conn=!fromCache;if(!fromCache)A.err=''}
+    const ch=snap.docChanges();
+    const res={newOnes:0,changed:new Set()};
+    if(ch.length){
+      commitAll();
+      for(const c of ch){
+        /* Deleted and moved routes arrive as a "del" mark (a change), never as a removal.
+           A route also leaves this list for a moment while this phone's own change to it is on
+           its way (its change time is not known yet), so removals are not acted on. */
+        if(c.type==='removed')continue;
+        applyDoc(mid,c.doc,res,mid===A.mid&&(T0>0||synced));
+        if(!fromCache&&!c.doc.metadata.hasPendingWrites)LIS.cand=Math.max(LIS.cand,tms(c.doc.get('ut')));
+      }
+    }
+    if(!synced&&!fromCache){
+      synced=true;LIS.unsynced--;
+      if(!T0)reconcile(mid,snap,res);
+    }
+    if(!fromCache)bumpSeen(0);
+    if(res.changed.size){persist();afterPull(res)}else setSync();
+  },listenErr));
+}
+function applyDoc(mid,d,res,announce){
+  const x=d.data({serverTimestamps:'estimate'})||{},id=d.id;
+  let r=S.routes.find(z=>z.id===id);
+  const P=r?pendOf(r):{s:{},g:{},m:0};
+  if(x.del){if(r&&(r.so||r.owner)===mid&&!P.m){dropLocal(r);res.changed.add(id)}return}
+  if(!r){r={id,stops:[],hidden:[],hideVisited:false};S.routes.push(r);if(announce)res.newOnes++}
+  if(!P.m){r.name=String(x.name||'Route');r.owner=mid}
+  r.created=+x.cd||r.created||Date.now();r.ut=tms(x.ut)||r.ut||0;r.srv=true;r.so=mid;
+  if(x.inbox)r.inbox=x.inbox;
+  const rem=x.s&&typeof x.s==='object'?x.s:{},out=[],done=new Set(),has=k=>Object.prototype.hasOwnProperty.call(rem,k);
+  for(const s of r.lite?[]:r.stops){
+    done.add(s.id);
+    if(P.s[s.id]){out.push(s);continue}
+    if(has(s.id)){const t=decStop(s.id,rem[s.id]);if(t)out.push(stopSig(t)===stopSig(s)?s:Object.assign(s,t))}
   }
-  if(j.ids){const vis=new Set(j.ids);S.routes=S.routes.filter(r=>{if(r.srv&&!vis.has(r.id)){BASE.delete(r.id);out.changed.add(r.id);return false}return true})}
-  S.routes.sort((a,b)=>(b.created||0)-(a.created||0));
-  return out;
+  for(const sid in rem){if(done.has(sid)||P.g[sid])continue;const t=decStop(sid,rem[sid]);if(t)out.push(t)}
+  r.stops=out;r.lite=false;r.n=+x.n||0;r.v=+x.v||0;
+  setBase(r);res.changed.add(id);
+}
+function reconcile(mid,snap,res){
+  const ids=new Set(snap.docs.map(d=>d.id));
+  for(const r of [...S.routes])if(r.srv&&(r.so||r.owner)===mid&&!ids.has(r.id)&&!busyRoute(r)){dropLocal(r);res.changed.add(r.id)}
+}
+function dropLocal(r){S.routes=S.routes.filter(x=>x!==r);BASE.delete(r.id)}
+async function loadRoute(r){
+  if(!teamOn())return false;
+  if(!teamUp)await teamStart();
+  if(!teamUp)return false;
+  const o=r.so||r.owner;
+  try{
+    const d=await within(FB.F.getDoc(rref(o,r.id)),20000);
+    const res={newOnes:0,changed:new Set()};
+    if(!d.exists()||d.get('del')){dropLocal(r);res.changed.add(r.id)}else applyDoc(o,d,res,false);
+    persist();afterPull(res);return true;
+  }catch(e){return false}
 }
 function afterPull(res){
-  renderTabs();
+  renderTabs();setSync();
   if(res.newOnes)toast(res.newOnes===1?'A new route arrived':`${res.newOnes} new routes arrived`);
   if(curView==='routes')renderRoutes();
   else if(curView==='team')renderTeam();
@@ -1345,66 +1617,254 @@ function afterPull(res){
     if(sheetKind==='list')renderList();
   }
 }
-function pendingCount(){return S.routes.filter(r=>hasChg(r.chg)).length+S.dels.length+S.sends.length}
+
+/* sending this phone's changes */
+function schedulePush(){if(!teamOn())return;clearTimeout(pushT);pushT=setTimeout(pushAll,300)}
+function pushAll(){
+  clearTimeout(pushT);
+  if(!teamOn()||!teamUp)return setSync();
+  expireOld();commitAll();
+  for(const r of S.routes)if(!r.lite&&hasChg(r.chg))pushRoute(r);
+  for(const d of S.dels)if(!BUSY.has('d'+d.id))pushDel(d);
+  for(const x of S.sends)if(!BUSY.has('s'+x.sid))pushSend(x);
+  persist();setSync();
+}
+function pushRoute(r){
+  const A=S.acct,F=FB.F,c=r.chg;r.chg={s:{},g:{},m:0};
+  r.chgIn=r.chgIn||{s:{},g:{},m:0};mergeChg(r.chgIn,c);
+  if(!r.owner)r.owner=myId();
+  const o=r.owner,so=r.srv?(r.so||o):null,ts=F.serverTimestamp(),{n,v}=cnt(r);
+  let p;
+  if(!r.srv||so!==o){
+    /* new to the team, or given to someone else: write the whole route at its place */
+    const s={};for(const x of r.stops)s[x.id]=encStop(x);
+    const full={o,name:r.name,cd:r.created||Date.now(),ut:ts,del:false,inbox:r.inbox||'',n,v,s};
+    if(so){
+      const b=F.writeBatch(FB.db);
+      b.set(rref(o,r.id),full);
+      b.update(rref(so,r.id),{del:true,s:{},n:0,v:0,ut:ts,moved:o});
+      p=b.commit();
+    }else{
+      for(const id in c.g)if(!(id in s))s[id]=F.deleteField();
+      p=F.setDoc(rref(o,r.id),full,{merge:true});
+    }
+  }else{
+    const args=['ut',ts,'n',n,'v',v];
+    if(c.m)args.push('name',r.name);
+    for(const id in c.s){const x=r.stops.find(z=>z.id===id);if(x)args.push(new F.FieldPath('s',id),encStop(x))}
+    for(const id in c.g)args.push(new F.FieldPath('s',id),F.deleteField());
+    p=F.updateDoc(rref(o,r.id),...args);
+  }
+  IF.set(r.id,(IF.get(r.id)||0)+1);
+  p.then(()=>{
+    if(S.acct!==A)return;
+    r.srv=true;r.so=o;const b=BASE.get(r.id);if(b){b.srv=true;b.o=o}
+    FAILS.delete(r.id);
+    if(!S.routes.includes(r)&&!S.dels.some(d=>d.id===r.id)){S.dels.push({id:r.id,o});schedulePush()}
+  },e=>{
+    if(S.acct!==A)return;
+    mergeChg(r.chg,r.chgIn);
+    const code=e&&e.code,k=(FAILS.get(r.id)||0)+1;FAILS.set(r.id,k);
+    if(code==='not-found'){r.srv=false;delete r.so;r.chg.m=1;BASE.delete(r.id);schedulePushLater(2000)}
+    else if(code==='permission-denied'){if(k>=3){r.chg={s:{},g:{},m:0};setBase(r)}checkAccess()}
+    else{A.err=fbErr(e);schedulePushLater(60000)}
+  }).finally(()=>{
+    const k=(IF.get(r.id)||1)-1;
+    if(k>0)IF.set(r.id,k);else{IF.delete(r.id);delete r.chgIn}
+    if(S.acct===A){persist();setSync()}
+  });
+}
+let laterT=null;
+function schedulePushLater(ms){clearTimeout(laterT);laterT=setTimeout(()=>{if(teamUp)pushAll()},ms)}
+function pushDel(d){
+  const A=S.acct,F=FB.F;BUSY.add('d'+d.id);
+  F.updateDoc(rref(d.o,d.id),{del:true,s:{},n:0,v:0,ut:F.serverTimestamp()})
+    .then(()=>true,e=>e&&(e.code==='not-found'||e.code==='permission-denied')?true:(A.err=fbErr(e),schedulePushLater(60000),false))
+    .then(done=>{BUSY.delete('d'+d.id);if(S.acct!==A)return;if(done)S.dels=S.dels.filter(x=>x!==d);persist();setSync()});
+}
+function pushSend(x){
+  const A=S.acct,F=FB.F;BUSY.add('s'+x.sid);
+  const s={};x.stops.forEach(st=>s[st.id]=encStop(st));
+  F.setDoc(dref('sends',x.sid),{to:x.to,f:A.mid,fn:A.me.name,day:x.day,label:x.label,s,t:F.serverTimestamp()})
+    .then(()=>true,e=>{if(e&&e.code==='permission-denied'){toast(`Could not send the stops to ${uname(x.to)}`);return true}A.err=fbErr(e);schedulePushLater(60000);return false})
+    .then(done=>{BUSY.delete('s'+x.sid);if(S.acct!==A)return;if(done)S.sends=S.sends.filter(y=>y!==x);persist();setSync()});
+}
+/* stops a teammate sent: they land in a "From <name> · <day>" route */
+function onSends(snap){
+  const A=S.acct;
+  for(const c of snap.docChanges()){
+    if(c.type==='removed'||c.doc.metadata.hasPendingWrites)continue;
+    const x=c.doc.data()||{},f=String(x.f||''),day=String(x.day||'').replace(/[^\d-]/g,'');
+    if(!f||!day)continue;
+    const id=('in-'+f+'-'+day).slice(0,60);
+    let r=S.routes.find(z=>z.id===id);
+    const who=team().find(u=>u.id===f),nm=who?who.name:String(x.fn||'teammate').slice(0,30);
+    if(r&&r.lite){loadRoute(r).then(()=>onSends({docChanges:()=>[c]}));continue}
+    if(!r){r={id,name:`From ${nm} · ${String(x.label||'').slice(0,20)}`,created:Date.now(),owner:A.mid,stops:[],hidden:[],hideVisited:false,inbox:f+':'+day};S.routes.unshift(r)}
+    const have=new Set(r.stops.map(s=>s.id));let k=0;
+    for(const sid in (x.s||{})){if(have.has(sid))continue;const s=decStop(sid,x.s[sid]);if(s){r.stops.push(s);k++}}
+    save();
+    FB.F.deleteDoc(c.doc.ref).catch(()=>{});
+    if(k){toast(`${k} stop${k>1?'s':''} from ${nm}`);afterPull({newOnes:0,changed:new Set([id])})}
+  }
+}
+/* the team list, keys (admin) and when people last had the app open */
+function onTeam(snap){
+  const A=S.acct;if(!teamOn())return;
+  A.team=snap.docs.map(d=>{const x=d.data()||{};return {id:d.id,name:String(x.name||''),role:x.role==='admin'?'admin':'helper',status:x.on===false?'removed':'active',kv:+x.kv||1,lastSeen:SEEN.get(d.id)||0,key:(KEYS.get(d.id)||{}).k}});
+  if(!snap.metadata.fromCache)LIS.teamOk=true;
+  const me=A.team.find(u=>u.id===A.mid);
+  if(me){
+    A.me={id:me.id,name:me.name,role:me.role};
+    if(!snap.metadata.fromCache){
+      if(me.status!=='active')return kickedOut('The admin removed you from the team');
+      if(A.kv&&me.kv!==A.kv)return kickedOut('Your link was replaced by the admin');
+      if(!A.kv)A.kv=me.kv;
+    }
+  }
+  if(isAdmin()&&teamUp)A.team.forEach(u=>routeListen(u.id));
+  bumpSeen(0);
+  persist();renderTabs();setSync();
+  if(curView==='team')renderTeam();
+}
+function onKeys(snap){snap.docs.forEach(d=>KEYS.set(d.id,d.data()||{}));team().forEach(u=>u.key=(KEYS.get(u.id)||{}).k);if(curView==='team')renderTeam()}
+function onSeen(snap){
+  const A=S.acct;if(!teamOn())return;
+  snap.docs.forEach(d=>SEEN.set(d.id,tms(d.get('t'))));
+  team().forEach(u=>u.lastSeen=SEEN.get(u.id)||u.lastSeen||0);
+  /* the server's own clock, from this member's last "seen" note: everything older has reached this phone */
+  const t=SEEN.get(A.mid);
+  if(t&&!snap.metadata.fromCache)bumpSeen(t-60e3);
+  if(curView==='team')renderTeam();
+}
+function seenTick(now){
+  clearTimeout(seenT);
+  if(!teamOn()||!teamUp)return;
+  if(document.visibilityState==='visible'&&navigator.onLine&&(now||Date.now()-lastSeenW>SEEN_MS-5000)&&Date.now()-lastSeenW>60e3){
+    lastSeenW=Date.now();
+    FB.F.setDoc(dref('seen',S.acct.mid),{t:FB.F.serverTimestamp()}).catch(e=>{if(e&&e.code==='permission-denied')checkAccess()});
+  }
+  seenT=setTimeout(()=>seenTick(),SEEN_MS);
+}
+/* Firebase said no: is the link switched off, or is something else wrong? */
+let chkP=null;
+function checkAccess(){
+  if(chkP||!teamOn()||!FB)return chkP;
+  const A=S.acct;
+  chkP=(async()=>{
+    try{
+      const u=await fbUser(FB);
+      await within(FB.F.setDoc(dref('d',u.uid),{m:A.mid,k:A.key,t:Date.now()}),20000);
+      if(S.acct!==A)return;
+      A.uid=u.uid;A.err='Firebase refused access. Check that the security rules from the setup guide are published (step 4).';setSync();
+      setTimeout(()=>{if(teamUp&&S.acct===A)relisten(false)},60000);
+    }catch(e){
+      if(S.acct!==A)return;
+      if(e&&e.code==='permission-denied')kickedOut('Your link was switched off or replaced by the admin');
+      else{A.err=fbErr(e);setSync()}
+    }
+  })().finally(()=>chkP=null);
+  return chkP;
+}
+/* admin, twice a day: remove routes older than 3 months, deleted routes after 2 weeks,
+   and sent stops nobody picked up within a month */
+async function housekeep(){
+  const A=S.acct;
+  if(!isAdmin()||!teamUp||!navigator.onLine||Date.now()-(A.hk||0)<HK_MS)return;
+  A.hk=Date.now();persist();
+  const F=FB.F,now=Date.now();
+  try{
+    for(const u of team()){
+      const col=cref('m',u.id,'routes');
+      const old=await within(F.getDocs(F.query(col,F.where('cd','<',now-KEEP_MS))),30000);
+      const dead=await within(F.getDocs(F.query(col,F.where('del','==',true))),30000);
+      const doomed=[...old.docs,...dead.docs.filter(d=>tms(d.get('ut'))<now-LITE_MS)];
+      for(const d of doomed)await within(F.deleteDoc(d.ref),30000);
+    }
+    const ss=await within(F.getDocs(F.query(cref('sends'),F.where('t','<',F.Timestamp.fromMillis(now-30*DAY)))),30000);
+    for(const d of ss.docs)await within(F.deleteDoc(d.ref),30000);
+  }catch(e){A.hk=now-HK_MS+36e5;persist()}
+}
+
+function pendingCount(){return S.routes.filter(busyRoute).length+S.dels.length+S.sends.length}
 function syncLabel(){
   const A=S.acct;if(!A)return{cls:'',txt:'Join team'};
   const p=pendingCount();
-  if(syncing)return{cls:'wait',txt:'Syncing…'};
-  if(A.err==='offline')return{cls:'wait',txt:p?`Offline · ${p} waiting`:'Offline'};
-  if(A.err)return{cls:'bad',txt:'Sync problem'};
-  return{cls:p?'wait':'ok',txt:A.last?`Synced ${fmtTime(A.last)}`:'Connecting…'};
+  if(A.err&&A.err!=='offline')return{cls:'bad',txt:'Sync problem'};
+  if(!navigator.onLine||conn===false||A.err==='offline')return{cls:'wait',txt:p?`Offline · ${p} waiting`:'Offline'};
+  if(!teamUp||conn===null)return{cls:'wait',txt:'Connecting…'};
+  if(p)return{cls:'wait',txt:'Syncing…'};
+  return{cls:'ok',txt:'Live'};
 }
 function setSync(){
   const L=syncLabel(),nm=S.acct&&S.acct.me?S.acct.me.name+' · ':'';
   $$('.acct').forEach(b=>{b.className='acct '+L.cls;b.innerHTML='<i></i><span></span>';b.lastChild.textContent=nm+L.txt});
   if(curView==='team')$('#tsync').textContent=L.txt;
 }
-/* Admin phones check every 3 s while a route map or the Team page is open, so two admins
-   working the same route see each other's marks within a few seconds. Helpers the admin has
-   switched to "Fast sync" do the same while a route map is open. Otherwise every 30 s. */
-const fastMe=()=>!!(S.acct&&S.acct.me&&S.acct.me.fast);
-const pollMs=()=>(isAdmin()&&(curView==='map'||curView==='team'))||(fastMe()&&curView==='map')?3000:30000;
-function startPolling(){
-  clearTimeout(pollT);if(!teamOn())return;
-  pollT=setTimeout(async()=>{if(document.visibilityState==='visible')await sync();startPolling()},pollMs());
-}
-document.addEventListener('visibilitychange',()=>{if(!teamOn())return;if(document.visibilityState==='visible'||pendingCount())sync()});
-addEventListener('online',()=>{if(teamOn())sync()});
+document.addEventListener('visibilitychange',()=>{if(!teamOn())return;if(document.visibilityState==='visible'){teamStart();seenTick(true);pushAll()}else pushAll()});
+addEventListener('online',()=>{if(!teamOn())return;if(S.acct.err==='offline')S.acct.err='';teamStart();schedulePush();setSync()});
+addEventListener('offline',()=>setSync());
 function renderTabs(){const t=$('.tabs [data-v=team]');if(t)t.hidden=!isAdmin();document.body.classList.toggle('admin',isAdmin())}
 
 /* joining, setting up, leaving */
 const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
-function joinLink(key){return location.origin+location.pathname+'#join='+b64u(JSON.stringify({u:S.acct.url,k:key}))}
+function joinLink(u){return location.origin+location.pathname+'#join='+b64u(JSON.stringify({c:S.acct.fb,m:u.id,k:u.key}))}
 function parseJoin(t){
   t=String(t||'').trim();const i=t.indexOf('join=');if(i>=0)t=t.slice(i+5);t=t.split(/[&\s#]/)[0];
-  try{const o=JSON.parse(unb64u(t));if(o&&typeof o.u==='string'&&okUrl(o.u)&&o.k)return {u:o.u,k:String(o.k)}}catch(e){}
+  try{
+    const o=JSON.parse(unb64u(t));
+    if(o&&o.c&&typeof o.c.a==='string'&&typeof o.c.p==='string'&&o.m&&o.k)return {c:o.c,m:String(o.m),k:String(o.k)};
+    if(o&&o.u&&o.k)return {old:true};
+  }catch(e){}
   return null;
 }
+function parseCfg(t){
+  t=String(t||'');
+  const g=k=>{const m=t.match(new RegExp('["\']?'+k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));return m?m[1].trim():''};
+  const a=g('apiKey'),p=g('projectId'),d=g('authDomain'),i=g('appId');
+  if(!/^[\w-]{20,}$/.test(a)||!/^[a-z0-9-]{4,40}$/.test(p))return null;
+  const c={a,p};if(d&&d!==p+'.firebaseapp.com')c.d=d;if(i)c.i=i;
+  const e=t.match(/emulator\s*:\s*["']([\w.]+:\d+)\|([\w.]+:\d+)["']/);if(e)c.emu={f:e[1],a:e[2]};
+  return c;
+}
 function adoptLocalRoutes(meId){
-  for(const r of S.routes)if(!r.owner||!r.srv){r.owner=meId;r.srv=false;BASE.delete(r.id)}
+  for(const r of S.routes)if(!r.owner||!r.srv){r.owner=meId;r.srv=false;delete r.so;BASE.delete(r.id)}
+}
+function signedIn(o,me,kv,uid){
+  S.acct={fb:o.c,mid:o.m,key:o.k,kv,uid,me,team:[],seenUt:0,err:''};
+  adoptLocalRoutes(me.id);
+  save();renderTabs();setSync();
+  return teamStart();
 }
 async function doJoin(o){
-  if(S.acct&&S.acct.key===o.k)return toast('You are already signed in with this link');
+  if(o.old)return infoBox('This is an old link','It comes from the Google Sheet version of RouteArt. Ask your admin for a new link.');
+  if(S.acct&&S.acct.mid===o.m&&S.acct.key===o.k)return toast('You are already signed in with this link');
   busy('Checking the link…');
-  let j;
-  try{j=await apiAt(o.u,{a:'sync',t:o.k,since:0})}
-  catch(e){closeDlg();return infoBox('Could not join',e.message==='offline'?'No internet connection. Try again when you have signal.':e.message)}
+  let me,kv,uid;
+  try{
+    const fb=await fbStart(o.c),u=await within(fbUser(fb),20000);
+    await within(fb.F.setDoc(dref('d',u.uid),{m:o.m,k:o.k,t:Date.now()}),20000);
+    const d=await within(fb.F.getDoc(dref('m',o.m)),20000);
+    if(!d.exists())throw Object.assign(new Error('gone'),{code:'permission-denied'});
+    const x=d.data();me={id:o.m,name:String(x.name||'Helper'),role:x.role==='admin'?'admin':'helper'};kv=+x.kv||1;uid=u.uid;
+  }catch(e){
+    closeDlg();if(S.acct)teamStart();
+    const m=fbErr(e);
+    return infoBox('Could not join',e&&e.code==='permission-denied'?'This link is not valid any more. Ask your admin for a new link.':m==='offline'?'No internet connection. Try again when you have signal.':m);
+  }
   closeDlg();
-  const adm=j.me.role==='admin',n=myRoutes().length;
-  const ok=await confirmBox({title:`Sign in as ${j.me.name}?`,danger:false,ok:'Sign in',
+  const adm=me.role==='admin',n=myRoutes().length;
+  const ok=await confirmBox({title:`Sign in as ${me.name}?`,danger:false,ok:'Sign in',
     text:adm?'This is the admin link. You will see every helper’s routes on this device.':`Your routes will sync with your team.${n?` The ${n} route${n>1?'s':''} already on this phone will be added to your account.`:''}`});
-  if(!ok)return;
-  if(S.acct)await leaveTeam(true);
-  S.acct={url:o.u,key:o.k,me:j.me,team:j.team||[],rev:0,last:0,err:''};
-  adoptLocalRoutes(j.me.id);
-  save();renderTabs();setSync();startPolling();
-  await sync();
+  if(!ok){if(S.acct){teamUp=false;teamStart()}return}
+  if(S.acct)await leaveTeam(true,true);
+  await signedIn(o,me,kv,uid);
   go(adm?'team':'');
-  toast(`Signed in as ${j.me.name}`);
+  toast(`Signed in as ${me.name}`);
   if(isIOS&&!standalone()){
     openDlg(`<h3>Using the Home Screen app?</h3><p>Your iPhone keeps the Home Screen app separate from Safari. If you use RouteArt from your Home Screen, copy this link, open the app there, tap your team button at the top and choose “Join with a link”.</p><div class="row"><button class="btn ghost" data-r="0">Not now</button><button class="btn pri" data-r="1">${IC.copy}Copy link</button></div>`);
-    const link=location.origin+location.pathname+'#join='+b64u(JSON.stringify({u:o.u,k:o.k}));
+    const link=joinLink({id:o.m,key:o.k});
     $('#dlgbox [data-r="0"]').onclick=closeDlg;
     $('#dlgbox [data-r="1"]').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){toast('Copy is not available here')}closeDlg()};
   }
@@ -1413,33 +1873,57 @@ async function joinPrompt(){
   const v=await formBox({title:'Join your team',ok:'Next',note:'Paste the personal link your admin sent you.',fields:[{id:'l',label:'Join link',ph:'https://…#join=…',check:x=>parseJoin(x)?'':'This does not look like a join link'}]});
   if(v)doJoin(parseJoin(v.l));
 }
-async function setupTeam(){
-  const v=await formBox({title:'Set up your team',ok:'Set up',note:'Paste the Web app link of your Google Sheet script (it ends with /exec). The setup guide shows where to find it.',fields:[
-    {id:'u',label:'Google script link',ph:'https://script.google.com/macros/s/…/exec',check:x=>okUrl(x.trim())?'':'Paste the link that starts with https://script.google.com'},
-    {id:'n',label:'Your name',value:'Admin',check:x=>x?'':'Enter your name'}]});
-  if(!v)return;
-  busy('Setting up your team…');
-  let j;
-  try{j=await apiAt(v.u.trim(),{a:'setup',name:v.n})}
-  catch(e){closeDlg();return infoBox('Could not set up',e.message==='offline'?'Could not reach that link. Check your internet and the link.':e.message)}
-  closeDlg();
-  if(S.acct)await leaveTeam(true);
-  S.acct={url:v.u.trim(),key:j.key,me:j.me,team:[],rev:0,last:0,err:''};
-  adoptLocalRoutes(j.me.id);
-  save();renderTabs();setSync();startPolling();
-  await sync();
-  go('team');
-  infoBox('Your team is ready','Next, tap “Add helper” for each helper and send them their personal join link. To also use the admin view on your computer, open your team button and choose “Use admin on another device”.');
+function setupForm(){
+  return new Promise(res=>{
+    openDlg(`<h3>Set up your team</h3><p>Paste the Firebase settings (the firebaseConfig block). The setup guide shows where to copy them from.</p><form id="sf" novalidate><label class="f">Firebase settings<textarea id="sf-c" rows="6" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  projectId: &quot;…&quot;, …" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea></label><small class="fh" id="sf-ch"></small><label class="f">Your name<input id="sf-n" value="Admin" autocomplete="off" autocorrect="off" spellcheck="false"></label><small class="fh" id="sf-nh"></small><div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button class="btn pri" type="submit">Set up</button></div></form>`);
+    $('#sf [data-r="0"]').onclick=()=>{closeDlg();res(null)};
+    for(const [i,h] of [['#sf-c','#sf-ch'],['#sf-n','#sf-nh']])$(i).oninput=()=>{$(h).textContent='';$(h).classList.remove('err')};
+    $('#sf').onsubmit=e=>{
+      e.preventDefault();
+      const c=parseCfg($('#sf-c').value),n=$('#sf-n').value.trim();let bad=false;
+      if(!c){$('#sf-ch').textContent='Paste the whole firebaseConfig block. It needs the apiKey and projectId lines.';$('#sf-ch').classList.add('err');bad=true}
+      if(!n){$('#sf-nh').textContent='Enter your name';$('#sf-nh').classList.add('err');bad=true}
+      if(!bad){closeDlg();res({c,n})}
+    };
+  });
 }
-async function leaveTeam(silent){
-  clearTimeout(pollT);
+async function setupTeam(){
+  const v=await setupForm();if(!v)return;
+  busy('Setting up your team…');
+  const mid='a'+rnd(9),key=rnd(32);let uid;
+  try{
+    const fb=await fbStart(v.c),u=await within(fbUser(fb),20000),F=fb.F;
+    const t=await within(F.getDoc(dref('cfg','team')),20000);
+    if(t.exists())throw Object.assign(new Error('exists'),{code:'exists'});
+    const now=Date.now(),b=F.writeBatch(fb.db);
+    b.set(dref('cfg','team'),{admin:mid,created:now});
+    b.set(dref('k',mid),{k:key,role:'admin',on:true});
+    b.set(dref('m',mid),{name:v.n,role:'admin',on:true,kv:1,created:now});
+    b.set(dref('d',u.uid),{m:mid,k:key,t:now});
+    await within(b.commit(),20000);
+    uid=u.uid;
+  }catch(e){
+    closeDlg();if(S.acct)teamStart();
+    const m=fbErr(e);
+    return infoBox('Could not set up',e&&e.code==='exists'?'This Firebase project already has a team. To use it on this device, open your admin link here.':m==='offline'?'Could not reach Firebase. Check your internet connection and try again.':m);
+  }
+  closeDlg();
+  if(S.acct)await leaveTeam(true,true);
+  await signedIn({c:v.c,m:mid,k:key},{id:mid,name:v.n,role:'admin'},1,uid);
+  go('team');
+  infoBox('Your team is ready','Next, tap “Add helper” for each helper and send them their personal join link. To also use the admin view on your computer or a second phone, open your team button and choose “Use admin on another device”.');
+}
+async function leaveTeam(silent,switching){
+  const A=S.acct;
+  if(A&&FB&&teamUp&&!switching&&A.uid)FB.F.deleteDoc(dref('d',A.uid)).catch(()=>{});
+  teamStop();
   S.routes.filter(r=>r.srv||r.owner).forEach(r=>BASE.delete(r.id));
   S.routes=S.routes.filter(r=>!(r.srv||r.owner));
-  S.acct=null;S.dels=[];S.sends=[];want.clear();
+  S.acct=null;S.dels=[];S.sends=[];KEYS.clear();SEEN.clear();
   persist();renderTabs();setSync();
   if(!silent){go('');toast('Signed out on this device')}
 }
-function kickedOut(msg){leaveTeam(true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
+function kickedOut(msg){if(!teamOn())return;leaveTeam(true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
 
 /* account sheet */
 function openAccount(){
@@ -1450,15 +1934,17 @@ function openAccount(){
     return;
   }
   const adm=isAdmin(),L=syncLabel(),p=pendingCount();
-  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p" id="acst"></p><button class="act" data-a="sync">${IC.reset}Sync now</button>${adm?`<button class="act" data-a="team">${IC.book}Open Team page</button><button class="act" data-a="other">${IC.copy}Use admin on another device</button>`:''}<button class="act bad" data-a="out">${IC.x}${adm?'Sign out on this device':'Leave team on this phone'}</button>`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p" id="acst"></p><button class="act" data-a="sync">${IC.reset}Refresh now</button>${adm?`<button class="act" data-a="team">${IC.book}Open Team page</button><button class="act" data-a="other">${IC.copy}Use admin on another device</button><button class="act" data-a="akey">${IC.reset}Replace admin link</button>`:''}<button class="act" data-a="full">${IC.download}Reload all routes from the team</button><button class="act bad" data-a="out">${IC.x}${adm?'Sign out on this device':'Leave team on this phone'}</button>`);
   $('.sh-t',b).textContent=`${S.acct.me.name} (${adm?'admin':'helper'})`;
-  $('#acst').textContent=L.txt+(p?` · ${p} change${p>1?'s':''} waiting to send`:'')+(S.acct.err&&S.acct.err!=='offline'?` — ${S.acct.err}`:'')+(!adm&&fastMe()?' · Fast sync is on':'');
+  $('#acst').textContent=(L.txt==='Live'?'Live: changes from your team show up within a second or two':L.txt)+(p?` · ${p} change${p>1?'s':''} waiting to send`:'')+(S.acct.err&&S.acct.err!=='offline'?` — ${S.acct.err}`:'');
   b.onclick=async e=>{
     const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='x')return;
     closeSheet(true);
-    if(a==='sync'){await sync();toast(S.acct&&!S.acct.err?'Synced':'Could not sync right now')}
+    if(a==='sync'){S.acct.err='';relisten(false);pushAll();toast('Refreshing…')}
+    if(a==='full'){S.acct.err='';relisten(true);toast('Reloading your team’s routes…')}
     if(a==='team')go('team');
-    if(a==='other')showLink({name:S.acct.me.name,key:S.acct.key},true);
+    if(a==='other')showLink({id:myId(),name:S.acct.me.name,key:S.acct.key},true);
+    if(a==='akey')replaceAdminLink();
     if(a==='out'){
       const ok=await confirmBox({title:adm?'Sign out on this device?':'Leave the team on this phone?',ok:adm?'Sign out':'Leave',
         text:adm?'Team routes will be removed from this device only. Nothing is deleted from your team. You can sign in again with your admin link.':(p?`${p} change${p>1?'s have':' has'} not been sent yet and will be lost. `:'')+'Your routes will be removed from this phone. They stay with your team.'});
@@ -1467,7 +1953,8 @@ function openAccount(){
   };
 }
 function showLink(u,adminLink){
-  const link=joinLink(u.key);
+  if(!u.key)return infoBox('Link not ready','The link is still loading. Try again in a moment.');
+  const link=joinLink(u);
   openDlg(`<h3>${adminLink?'Admin link':'Join link for '+esc(u.name)}</h3><p>${adminLink?'Open this link on your computer or another phone to use the admin view there. Anyone with this link is the admin, so keep it private.':`Send this to ${esc(u.name)} only, for example on WhatsApp. It signs them in as ${esc(u.name)} and shows only their own routes.`}</p><div class="linkbox"></div><div class="row"><button class="btn ghost" data-r="copy">${IC.copy}Copy</button>${navigator.share?'<button class="btn ghost" data-r="share">Share…</button>':''}<button class="btn pri" data-r="ok">Done</button></div>`);
   $('#dlgbox .linkbox').textContent=link;
   $('#dlgbox').onclick=async e=>{
@@ -1476,6 +1963,15 @@ function showLink(u,adminLink){
     if(r==='copy'){try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(err){toast('Copy is not available here. Press and hold the link to copy it.')}}
     if(r==='share'){try{await navigator.share({title:'RouteArt',text:adminLink?'RouteArt admin link':`RouteArt link for ${u.name}`,url:link})}catch(err){}}
   };
+}
+async function replaceAdminLink(){
+  if(!await confirmBox({title:'Replace the admin link?',text:'The current admin link stops working and your other devices are signed out. This device stays signed in, and you get a new admin link for your other devices.',ok:'Replace link',danger:false}))return;
+  const A=S.acct;if(!teamUp)return infoBox('Not connected','You need an internet connection for this.');
+  busy('Saving…');
+  const nk=rnd(32),kv=(A.kv||1)+1;
+  try{const F=FB.F,b=F.writeBatch(FB.db);b.update(dref('k',A.mid),{k:nk});b.update(dref('m',A.mid),{kv});b.set(dref('d',A.uid),{m:A.mid,k:nk,t:Date.now()});A.kv=kv;await within(b.commit(),20000);A.key=nk;persist()}
+  catch(e){closeDlg();A.kv=kv-1;return infoBox('Could not save',fbErr(e)==='offline'?'You need an internet connection for this.':fbErr(e))}
+  closeDlg();showLink({id:A.mid,name:A.me.name,key:nk},true);
 }
 
 /* team page (admin only) */
@@ -1495,18 +1991,12 @@ function renderTeam(){
     const tot=rec.reduce((a,r)=>{const c=cnt(r);a.n+=c.n;a.v+=c.v;return a},{n:0,v:0});
     const st=u.status!=='active'?'Removed':u.lastSeen?`Active ${ago(u.lastSeen)}`:'Has not opened the app yet';
     const shown=showAll.has(u.id)?rs:rs.slice(0,4);
-    return `<article class="hc${u.status!=='active'?' off':''}" data-u="${esc(u.id)}"><div class="hc-h"><span class="av" style="background:${esc(avColor(u.name))}">${esc(initials(u.name))}</span><span class="tx"><b></b><span>${esc(st)}</span></span><button class="ib" data-t="menu" aria-label="Helper options">${IC.more}</button></div><div class="sum">${rs.length} route${rs.length===1?'':'s'}${tot.n?` · ${tot.v} of ${tot.n} stops visited in the last 14 days`:''}</div>${u.status==='active'?`<label class="tg fs"><span>Fast sync<small>${(S.acct.ver||1)<2?'Needs the updated Google script':'Updates every 3 s while their map is open'}</small></span><input type="checkbox" class="sw2" data-t="fast" ${u.fast?'checked':''} ${(S.acct.ver||1)<2?'disabled':''}></label>`:''}${shown.map(r=>{const c=cnt(r),p=c.n?c.v/c.n*100:0;return `<div class="hr" data-r="${esc(r.id)}"><button class="ro" data-t="open"><b></b><span>${esc(fmtDate(r.created))} · ${c.v} of ${c.n} visited</span><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button><button class="ib" data-t="exp" aria-label="Export route to Excel">${IC.download}</button></div>`}).join('')}${rs.length>shown.length?`<button class="morer" data-t="all">Show all ${rs.length} routes</button>`:''}</article>`;
+    return `<article class="hc${u.status!=='active'?' off':''}" data-u="${esc(u.id)}"><div class="hc-h"><span class="av" style="background:${esc(avColor(u.name))}">${esc(initials(u.name))}</span><span class="tx"><b></b><span>${esc(st)}</span></span><button class="ib" data-t="menu" aria-label="Helper options">${IC.more}</button></div><div class="sum">${rs.length} route${rs.length===1?'':'s'}${tot.n?` · ${tot.v} of ${tot.n} stops visited in the last 14 days`:''}</div>${shown.map(r=>{const c=cnt(r),p=c.n?c.v/c.n*100:0;return `<div class="hr" data-r="${esc(r.id)}"><button class="ro" data-t="open"><b></b><span>${esc(fmtDate(r.created))} · ${c.v} of ${c.n} visited</span><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button><button class="ib" data-t="exp" aria-label="Export route to Excel">${IC.download}</button></div>`}).join('')}${rs.length>shown.length?`<button class="morer" data-t="all">Show all ${rs.length} routes</button>`:''}</article>`;
   }).join('');
   $$('#teamlist .hc').forEach(c=>{const u=hs.find(x=>x.id===c.dataset.u);$('.hc-h b',c).textContent=u.name;$$('.hr',c).forEach(h=>{const r=S.routes.find(x=>x.id===h.dataset.r);$('.ro b',h).textContent=r?r.name:''})});
 }
-$('#teamlist').addEventListener('change',e=>{
-  const i=e.target.closest('[data-t=fast]');if(!i)return;
-  const u=helpers().find(x=>x.id===i.closest('.hc')?.dataset.u);if(!u)return;
-  const on=i.checked;
-  updUser(u,{fast:on},on?`Fast sync on for ${u.name}`:`Fast sync off for ${u.name}`).then(j=>{if(!j)renderTeam()});
-});
 $('#teamlist').addEventListener('click',e=>{
-  const b=e.target.closest('[data-t]');if(!b||b.dataset.t==='fast')return;
+  const b=e.target.closest('[data-t]');if(!b)return;
   const t=b.dataset.t;if(t==='add')return addHelper();
   const u=helpers().find(x=>x.id===b.closest('.hc')?.dataset.u);if(!u)return;
   const rid=b.closest('.hr')?.dataset.r,r=rid&&S.routes.find(x=>x.id===rid);
@@ -1516,18 +2006,37 @@ $('#teamlist').addEventListener('click',e=>{
   if(t==='all'){showAll.add(u.id);renderTeam()}
 });
 $('#baddh').onclick=()=>addHelper();
-$('#btsync').onclick=async()=>{await sync();toast(S.acct&&!S.acct.err?'Synced':'Could not sync right now')};
+$('#btsync').onclick=()=>{if(S.acct)S.acct.err='';relisten(false);pushAll();toast('Refreshing…')};
 async function addHelper(){
   const v=await formBox({title:'Add helper',ok:'Add',note:'Each helper gets a personal join link. It only shows them their own routes.',fields:[{id:'n',label:'Helper name',check:x=>x?'':'Enter a name'}]});
   if(!v)return;
+  if(!teamUp||!navigator.onLine)return infoBox('Could not add helper','You need an internet connection to add a helper.');
   busy('Adding helper…');
-  try{const j=await api({a:'addUser',name:v.n});S.acct.team=j.team;persist();closeDlg();renderTeam();showLink(j.user,false)}
-  catch(e){closeDlg();infoBox('Could not add helper',e.message==='offline'?'You need an internet connection to add a helper.':e.message)}
+  const id='u'+rnd(9),key=rnd(32),now=Date.now();
+  try{const F=FB.F,b=F.writeBatch(FB.db);b.set(dref('k',id),{k:key,role:'helper',on:true});b.set(dref('m',id),{name:v.n,role:'helper',on:true,kv:1,created:now});await within(b.commit(),20000)}
+  catch(e){closeDlg();return infoBox('Could not add helper',fbErr(e)==='offline'?'Could not reach Firebase. Check your internet connection and try again.':fbErr(e))}
+  KEYS.set(id,{k:key,role:'helper',on:true});
+  const u={id,name:v.n,role:'helper',status:'active',kv:1,lastSeen:0,key};
+  if(!team().some(x=>x.id===id))S.acct.team.push(u);
+  persist();closeDlg();renderTeam();routeListen(id);showLink(u,false);
 }
 async function updUser(u,patch,okMsg){
+  if(!teamUp||!navigator.onLine)return void infoBox('Could not save','You need an internet connection for this.');
   busy('Saving…');
-  try{const j=await api(Object.assign({a:'updUser',id:u.id},patch));S.acct.team=j.team;persist();closeDlg();renderTeam();if(okMsg)toast(okMsg);return j}
-  catch(e){closeDlg();infoBox('Could not save',e.message==='offline'?'You need an internet connection for this.':e.message)}
+  let nk=null;
+  try{
+    const F=FB.F,b=F.writeBatch(FB.db),mp={};
+    if(patch.name)mp.name=patch.name;
+    if(patch.status){mp.on=patch.status==='active';b.update(dref('k',u.id),{on:mp.on})}
+    if(patch.newKey){nk=rnd(32);mp.kv=(u.kv||1)+1;b.update(dref('k',u.id),{k:nk})}
+    b.update(dref('m',u.id),mp);
+    await within(b.commit(),20000);
+  }catch(e){closeDlg();infoBox('Could not save',fbErr(e)==='offline'?'You need an internet connection for this.':fbErr(e));return null}
+  if(patch.name)u.name=patch.name;
+  if(patch.status)u.status=patch.status;
+  if(nk){u.key=nk;u.kv=(u.kv||1)+1;KEYS.set(u.id,Object.assign({},KEYS.get(u.id),{k:nk}))}
+  persist();closeDlg();renderTeam();if(okMsg)toast(okMsg);
+  return {key:nk};
 }
 function helperMenu(u){
   const active=u.status==='active',rs=S.routes.filter(r=>r.owner===u.id);
@@ -1540,7 +2049,7 @@ function helperMenu(u){
     if(a==='new')newRoute(u.id);
     if(a==='exp')exportRoutes(rs,`${u.name} routes`);
     if(a==='ren'){const v=await formBox({title:'Rename helper',fields:[{id:'n',label:'Name',value:u.name,check:x=>x?'':'Enter a name'}]});if(v)updUser(u,{name:v.n},'Renamed')}
-    if(a==='key'&&await confirmBox({title:'Replace the link?',text:`${u.name}’s current link stops working and their phone is signed out. You then send them the new link.`,ok:'Replace link',danger:false})){const j=await updUser(u,{newKey:true});const nu=j&&j.team.find(x=>x.id===u.id);if(nu)showLink(nu,false)}
+    if(a==='key'&&await confirmBox({title:'Replace the link?',text:`${u.name}’s current link stops working and their phone is signed out. You then send them the new link.`,ok:'Replace link',danger:false})){const j=await updUser(u,{newKey:true});if(j&&j.key)showLink(u,false)}
     if(a==='rm'&&await confirmBox({title:`Remove ${u.name}?`,text:`${u.name}’s link stops working and their routes are removed from their phone. Their routes stay here for you, until they expire after 3 months.`,ok:'Remove'}))updUser(u,{status:'removed'},`${u.name} removed`);
     if(a==='back')updUser(u,{status:'active'},`${u.name} restored`);
   };
@@ -1554,7 +2063,7 @@ async function exportRoutes(rs,file){
   const lite=rs.filter(r=>r.lite);
   if(lite.length){
     if(!teamOn())return;
-    busy('Loading routes…');lite.forEach(r=>want.add(r.id));await sync();closeDlg();
+    busy('Loading routes…');for(const r of lite)await loadRoute(r);closeDlg();
     rs=rs.map(r=>S.routes.find(x=>x.id===r.id)).filter(Boolean);
     if(rs.some(r=>r.lite))return infoBox('Could not load the routes','Check your internet connection and try again.');
   }
@@ -1586,15 +2095,14 @@ function groupsHtml(groups,withNew){
 }
 function fillGroupNames(el){$$('[data-r] .tx',el).forEach(t=>{const r=S.routes.find(x=>x.id===t.parentNode.dataset.r);t.textContent=r?r.name:''})}
 function sendTo(src,to,ids,mode){
-  const pick=new Set(ids),mv=mode==='move',now=Date.now();
-  const stops=src.stops.filter(s=>pick.has(s.id)).map(s=>({...s,id:uid(),visited:mv?s.visited:false,vt:mv?s.vt:null,ut:now}));
+  const pick=new Set(ids),mv=mode==='move';
+  const stops=src.stops.filter(s=>pick.has(s.id)).map(s=>({...s,id:uid(),visited:mv?s.visited:false,vt:mv?s.vt:null}));
   if(!stops.length)return;
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  S.sends.push({to,stops,day,label:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})});
+  S.sends.push({sid:rnd(16),to,stops,day,label:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})});
   if(mv)src.stops=src.stops.filter(s=>!pick.has(s.id));
   save();closeCard();refreshMap();
   toast(`${stops.length} stop${stops.length===1?'':'s'} ${mv?'moved':'copied'} to ${uname(to)}`);
-  sync();
 }
 
 /* ---------- start ---------- */
@@ -1602,7 +2110,10 @@ expireOld();
 if(!location.hash&&S.last)history.replaceState(null,'','#'+S.last);
 renderTabs();
 route();
-if(teamOn()){startPolling();sync()}
+if(teamOn())teamStart();
+if(S.moved){delete S.moved;persist();setTimeout(()=>infoBox('Team sync has moved to Firebase','Your routes are still on this phone. To sync with your team again, open the new link from your admin. If you are the admin, follow the new setup guide and set up the team again.'),600)}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{});
+setTimeout(()=>offAuto(false),5000);
 setTimeout(()=>loadXLSX().catch(()=>{}),2500);
 window.__rm={get S(){return S},get map(){return map}};
 }
