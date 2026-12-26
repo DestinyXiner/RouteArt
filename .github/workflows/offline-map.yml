@@ -1,0 +1,72 @@
+# RouteArt - update the Singapore offline map
+# Put this file in your GitHub repository at:  .github/workflows/offline-map.yml
+# Then: Actions tab > "Update offline map" > "Run workflow". Run it again about twice a year.
+#
+# It takes OpenFreeMap's newest weekly planet map (the same map RouteArt shows online),
+# cuts out Singapore, saves it as singapore.pmtiles next to the app, and republishes the site.
+# Map data (c) OpenStreetMap contributors, tiles by OpenFreeMap.
+
+name: Update offline map
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to save singapore.pmtiles in the repository
+  pages: write      # to republish the site afterwards
+
+jobs:
+  singapore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the app files
+        uses: actions/checkout@v4
+
+      - name: Get the map cutting tool (pmtiles)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tool
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64*' --dir tool
+          for f in tool/*; do
+            case "$f" in
+              *.tar.gz) tar -xzf "$f" -C tool ;;
+              *.zip) unzip -o -q "$f" -d tool ;;
+            esac
+          done
+          PM=$(find tool -type f -name pmtiles | head -n 1)
+          test -n "$PM"
+          chmod +x "$PM"
+          echo "PM=$PM" >> "$GITHUB_ENV"
+
+      - name: Find OpenFreeMap's newest planet map
+        run: |
+          P=$(curl -fsSL https://btrfs.openfreemap.com/files.txt | grep -E '^areas/planet/[^/]+/tiles\.pmtiles$' | sort | tail -n 1)
+          test -n "$P"
+          echo "Using $P"
+          echo "PLANET=https://btrfs.openfreemap.com/$P" >> "$GITHUB_ENV"
+
+      - name: Cut out Singapore
+        run: |
+          "$PM" extract "$PLANET" singapore.pmtiles --bbox=103.59,1.15,104.10,1.48
+          ls -lh singapore.pmtiles
+          SIZE=$(stat -c%s singapore.pmtiles)
+          if [ "$SIZE" -ge 95000000 ]; then echo "File too large for GitHub ($SIZE bytes)"; exit 1; fi
+          rm -rf tool
+
+      - name: Save it next to the app
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add singapore.pmtiles
+          if git diff --cached --quiet; then echo "The map has not changed."; exit 0; fi
+          git commit -m "Update Singapore offline map"
+          git push
+
+      - name: Republish the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" \
+            || echo "Could not start the site update. It will update the next time you upload a file."
