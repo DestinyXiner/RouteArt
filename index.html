@@ -294,6 +294,8 @@ body.mapmode .tabs{display:none}
 .dlgbox .row{display:flex;gap:10px;margin-top:6px}
 .dlgbox .row .btn{flex:1}
 label.f{display:block;font-size:14px;font-weight:800;margin:0 0 4px}
+.phr{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.phr .tx{flex:1;min-width:0}.phr .tx b{display:block;font-size:15px}.phr .tx span{font-size:13px;color:var(--mute)}.phr small{color:var(--mute);font-weight:700}
 label.f input{display:block;width:100%;margin-top:6px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
 .fh{display:block;font-size:13px;color:var(--mute);min-height:18px;margin-bottom:8px}
 .fh.err{color:var(--bad);font-weight:700}
@@ -394,7 +396,8 @@ const IC={
   next:I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   map:I('<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   team:I('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16.5 14.4c2.3.3 3.9 2 4.5 4.6"/>'),
-  give:I('<path d="M4 12h12M12 6l6 6-6 6"/><circle cx="20" cy="12" r="1.2" fill="currentColor"/>')
+  give:I('<path d="M4 12h12M12 6l6 6-6 6"/><circle cx="20" cy="12" r="1.2" fill="currentColor"/>'),
+  phone:I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>')
 };
 const COMPASS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l3.4 9.5H8.6z" fill="#d6127e"/><path d="M12 21.5L8.6 12h6.8z" fill="currentColor" opacity=".4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
 $$('[data-ic]').forEach(e=>e.outerHTML=IC[e.dataset.ic]);
@@ -1448,7 +1451,7 @@ function decStop(id,t){
 }
 
 /* Firebase: loaded only when this device is in a team */
-let FB=null,fbP=null,teamUp=false,teamRun=null,conn=null,pushT=null,seenT=null,lastSeenW=0;
+let FB=null,fbP=null,teamUp=false,teamRun=null,conn=null,pushT=null,seenT=null,lastSeenW=0,lastDevW=0;
 const LS=new Map(),IF=new Map(),BUSY=new Set(),FAILS=new Map(),KEYS=new Map(),SEEN=new Map();
 let LIS={T0:0,unsynced:0,teamOk:false,cand:0};
 /* the newest change this phone has fully caught up with (server time), so next time only newer changes are loaded */
@@ -1502,14 +1505,20 @@ function teamStart(){
       const fb=await fbStart(A.fb);
       const u=await fbUser(fb);
       if(S.acct!==A)return;
-      if(A.uid!==u.uid){await within(fb.F.setDoc(dref('d',u.uid),{m:A.mid,k:A.key,t:Date.now()}),20000);A.uid=u.uid;persist()}
+      if(A.uid!==u.uid){
+        try{await claimSlot(fb,u.uid,A.mid,A.key);A.slot=true}
+        catch(e){if(!(e&&e.code==='permission-denied')||A.slot)throw e;await regPlain(fb,u.uid,A.mid,A.key)}
+        A.uid=u.uid;persist();
+      }
       if(S.acct!==A)return;
       teamUp=true;A.err='';
       listen();pushAll();seenTick(true);
+      /* phones signed in before phone limits existed take their place now */
+      if(!A.slot)claimSlot(fb,u.uid,A.mid,A.key).then(()=>{if(S.acct===A){A.slot=true;A.err='';persist();relisten(false)}},()=>{});
       setTimeout(housekeep,8000);
     }catch(e){
       if(S.acct!==A)return;
-      if(e&&e.code==='permission-denied'){kickedOut('Your link was switched off or replaced by the admin');return}
+      if(e&&e.code==='permission-denied'){kickedOut(NOPLACE);return}
       A.err=fbErr(e);setSync();
     }
   })().finally(()=>{teamRun=null;setSync()});
@@ -1527,6 +1536,7 @@ function listen(){
   LS.set('in',F.onSnapshot(F.query(cref('sends'),F.where('to','==',A.mid)),onSends,listenErr));
   if(isAdmin()){LS.set('k',F.onSnapshot(cref('k'),onKeys,listenErr));LS.set('seen',F.onSnapshot(cref('seen'),onSeen,listenErr))}
   else LS.set('seen',F.onSnapshot(dref('seen',A.mid),d=>onSeen({docs:d.exists()?[d]:[],metadata:d.metadata}),listenErr));
+  LS.set('dev',F.onSnapshot(dref('d',A.uid),d=>{if(!d.metadata.fromCache&&!d.exists()&&A.slot)checkAccess()},()=>{}));
   routeListen(A.mid);
   if(isAdmin())team().forEach(u=>routeListen(u.id));
 }
@@ -1727,7 +1737,7 @@ function onTeam(snap){
   persist();renderTabs();setSync();
   if(curView==='team')renderTeam();
 }
-function onKeys(snap){snap.docs.forEach(d=>KEYS.set(d.id,d.data()||{}));team().forEach(u=>u.key=(KEYS.get(u.id)||{}).k);if(curView==='team')renderTeam()}
+function onKeys(snap){snap.docs.forEach(d=>KEYS.set(d.id,d.data()||{}));team().forEach(u=>u.key=(KEYS.get(u.id)||{}).k);if(curView==='team')renderTeam();if(sheetKind==='phones')renderPhones()}
 function onSeen(snap){
   const A=S.acct;if(!teamOn())return;
   snap.docs.forEach(d=>SEEN.set(d.id,tms(d.get('t'))));
@@ -1743,24 +1753,31 @@ function seenTick(now){
   if(document.visibilityState==='visible'&&navigator.onLine&&(now||Date.now()-lastSeenW>SEEN_MS-5000)&&Date.now()-lastSeenW>60e3){
     lastSeenW=Date.now();
     FB.F.setDoc(dref('seen',S.acct.mid),{t:FB.F.serverTimestamp()}).catch(e=>{if(e&&e.code==='permission-denied')checkAccess()});
+    if(S.acct.slot&&Date.now()-lastDevW>30*60e3){lastDevW=Date.now();FB.F.updateDoc(dref('d',S.acct.uid),{a:FB.F.serverTimestamp()}).catch(()=>{})}
   }
   seenT=setTimeout(()=>seenTick(),SEEN_MS);
 }
 /* Firebase said no: is the link switched off, or is something else wrong? */
-let chkP=null;
+let chkP=null,lastChk=0;
 function checkAccess(){
   if(chkP||!teamOn()||!FB)return chkP;
   const A=S.acct;
   chkP=(async()=>{
     try{
       const u=await fbUser(FB);
-      await within(FB.F.setDoc(dref('d',u.uid),{m:A.mid,k:A.key,t:Date.now()}),20000);
+      if(!A.slot){
+        try{await claimSlot(FB,u.uid,A.mid,A.key);if(S.acct!==A)return;A.slot=true;A.uid=u.uid;A.err='';persist();relisten(false);return}
+        catch(e){if(!(e&&e.code==='permission-denied'))throw e}
+      }
+      await regPlain(FB,u.uid,A.mid,A.key);
       if(S.acct!==A)return;
+      /* the phone is fine (it may just have taken its place): try once more before calling it a problem */
+      if(Date.now()-lastChk>30000){lastChk=Date.now();A.uid=u.uid;A.err='';relisten(false);return}
       A.uid=u.uid;A.err='Firebase refused access. Check that the security rules from the setup guide are published (step 4).';setSync();
       setTimeout(()=>{if(teamUp&&S.acct===A)relisten(false)},60000);
     }catch(e){
       if(S.acct!==A)return;
-      if(e&&e.code==='permission-denied')kickedOut('Your link was switched off or replaced by the admin');
+      if(e&&e.code==='permission-denied')kickedOut(A.slot?'This phone was signed out by the admin, or your link was replaced':NOPLACE);
       else{A.err=fbErr(e);setSync()}
     }
   })().finally(()=>chkP=null);
@@ -1806,15 +1823,92 @@ addEventListener('online',()=>{if(!teamOn())return;if(S.acct.err==='offline')S.a
 addEventListener('offline',()=>setSync());
 function renderTabs(){const t=$('.tabs [data-v=team]');if(t)t.hidden=!isAdmin();document.body.classList.toggle('admin',isAdmin())}
 
+/* Phone limits: each link works on at most 1, 2 or 3 phones (the admin chooses). The list of
+   phones signed in with a link is kept with its key (k/{member}.devs), and Firebase's rules
+   refuse any phone that is not on it. On iPhone, Safari and the Home Screen app count separately. */
+const maxOf=k=>[1,2,3].includes(+(k&&k.max))?+k.max:3;
+function phonesTxt(id){const k=KEYS.get(id)||{},n=(k.devs||[]).length,m=maxOf(k);return `${n} of ${m} phone${m>1?'s':''}`}
+function devLabel(){
+  const ua=navigator.userAgent,sa=standalone();
+  if(isIOS)return (/iPhone|iPod/.test(ua)?'iPhone':'iPad')+(sa?' · Home Screen app':' · Safari');
+  if(/Android/i.test(ua))return 'Android'+(sa?' · app':' · browser');
+  return 'Computer · '+(/Edg\//.test(ua)?'Edge':/Firefox\//.test(ua)?'Firefox':/Chrome\//.test(ua)?'Chrome':/Safari\//.test(ua)?'Safari':'browser');
+}
+/* take a place for this phone: Firebase allows it only with the right key, while a place is free */
+async function claimSlot(fb,uid,m,k,dropFrom){
+  const F=fb.F,D=(...p)=>F.doc(fb.db,...p),b=F.writeBatch(fb.db);
+  b.set(D('d',uid),{m,k,t:Date.now(),l:devLabel()});
+  b.update(D('k',m),{devs:F.arrayUnion(uid)});
+  if(dropFrom&&dropFrom!==m)b.update(D('k',dropFrom),{devs:F.arrayRemove(uid)});
+  await within(b.commit(),20000);
+}
+/* how phones signed in before phone limits (and before the new rules are published) */
+const regPlain=(fb,uid,m,k)=>within(fb.F.setDoc(fb.F.doc(fb.db,'d',uid),{m,k,t:Date.now()},{merge:true}),20000);
+function helperForm(){
+  return new Promise(res=>{
+    let mx=1;
+    openDlg(`<h3>Add helper</h3><p>Each helper gets a personal join link. It only shows them their own routes.</p><form id="hf" novalidate><label class="f">Helper name<input id="hf-n" autocomplete="off" autocorrect="off" spellcheck="false"></label><small class="fh" id="hf-nh"></small><label class="f">Phones allowed</label><div class="seg" id="hf-m">${[1,2,3].map(n=>`<button type="button" data-n="${n}" class="${n===1?'on':''}">${n}</button>`).join('')}</div><small class="fh">How many phones can use this link. On iPhone, Safari and the Home Screen app count separately. You can change it later.</small><div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button class="btn pri" type="submit">Add</button></div></form>`);
+    $('#hf-m').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;mx=+b.dataset.n;$$('#hf-m button').forEach(x=>x.classList.toggle('on',x===b))};
+    $('#hf-n').oninput=()=>{$('#hf-nh').textContent='';$('#hf-nh').classList.remove('err')};
+    $('#hf [data-r="0"]').onclick=()=>{closeDlg();res(null)};
+    $('#hf').onsubmit=e=>{e.preventDefault();const n=$('#hf-n').value.trim();if(!n){$('#hf-nh').textContent='Enter a name';$('#hf-nh').classList.add('err');return}closeDlg();res({n,max:mx})};
+  });
+}
+let phonesFor=null,PH=new Map(),phErr=false;
+function phonesSheet(u){
+  phonesFor=u;PH=new Map();phErr=false;sheetKind='phones';
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Phones allowed</div><div class="seg" id="pmax">${[1,2,3].map(n=>`<button data-n="${n}">${n}</button>`).join('')}</div><p class="sh-s" id="pnote" style="margin:8px 0 0"></p><div class="lbl">Signed in with this link</div><div id="plist"><p class="sh-s">Loading…</p></div><p class="sh-s" style="margin-top:12px">Removing a phone signs it out, and the link works on one more phone. On iPhone, Safari and the Home Screen app count as separate phones.</p>`);
+  $('.sh-t',b).textContent=u.id===myId()?'Admin phones':`${u.name} · phones`;
+  renderPhones();loadPhones();
+  b.onclick=e=>{
+    const n=e.target.closest('#pmax [data-n]');if(n)return setMax(u,+n.dataset.n);
+    const r=e.target.closest('[data-rm]');if(r)removePhone(u,r.dataset.rm);
+  };
+}
+async function loadPhones(){
+  const u=phonesFor;if(!u)return;
+  if(!teamUp){phErr=true;return renderPhones()}
+  try{const F=FB.F,q=await within(F.getDocs(F.query(cref('d'),F.where('m','==',u.id))),20000);if(phonesFor!==u)return;PH=new Map(q.docs.map(d=>[d.id,d.data()]));phErr=false}
+  catch(e){phErr=true}
+  renderPhones();
+}
+function renderPhones(){
+  const u=phonesFor;if(!u||sheetKind!=='phones'||!$('#plist'))return;
+  const k=KEYS.get(u.id)||{},devs=k.devs||[],mx=maxOf(k);
+  $$('#pmax button').forEach(b=>b.classList.toggle('on',+b.dataset.n===mx));
+  $('#pnote').textContent=devs.length>mx?`${devs.length} phones are signed in, more than allowed. Remove ${devs.length-mx} to get down to ${mx}.`:`${devs.length} of ${mx} in use.`;
+  const el=$('#plist');
+  if(!devs.length){el.innerHTML='<p class="sh-s">No phones are signed in with this link.</p>';return}
+  if(phErr&&!PH.size){el.innerHTML='<p class="sh-s">Connect to the internet to see the phones.</p>';return}
+  el.innerHTML=devs.map(id=>`<div class="phr"><span class="tx"><b></b><span></span></span>${id===S.acct.uid?'<small>This device</small>':`<button class="btn sm ghost" data-rm="${esc(id)}">Remove</button>`}</div>`).join('');
+  $$('#plist .phr').forEach((r,i)=>{const d=PH.get(devs[i])||{};$('b',r).textContent=d.l||'Phone';$('.tx span',r).textContent=[d.t?'Signed in '+fmtDate(d.t):'',d.a?'last used '+ago(tms(d.a)):''].filter(Boolean).join(' · ')||'Signed in before phone limits'});
+}
+async function setMax(u,n){
+  if(!teamUp||!navigator.onLine)return toast('You need an internet connection for this');
+  const k=KEYS.get(u.id)||{},old=k.max;k.max=n;KEYS.set(u.id,k);renderPhones();
+  try{await within(FB.F.updateDoc(dref('k',u.id),{max:n}),20000);toast(`${u.id===myId()?'Admin link':u.name+'’s link'}: up to ${n} phone${n>1?'s':''}`);if(curView==='team')renderTeam()}
+  catch(e){k.max=old;renderPhones();toast(fbErr(e)==='offline'?'You need an internet connection for this':'Could not save')}
+}
+async function removePhone(u,id){
+  const d=PH.get(id)||{};
+  if(!await confirmBox({title:'Remove this phone?',text:`${d.l||'This phone'} is signed out of RouteArt${u.id===myId()?'':` as ${u.name}`}. The routes stay with your team.`,ok:'Remove'}))return;
+  if(!teamUp||!navigator.onLine)return toast('You need an internet connection for this');
+  try{const F=FB.F,b=F.writeBatch(FB.db);b.update(dref('k',u.id),{devs:F.arrayRemove(id)});b.delete(dref('d',id));await within(b.commit(),20000)}
+  catch(e){return toast(fbErr(e)==='offline'?'You need an internet connection for this':'Could not remove the phone')}
+  const k=KEYS.get(u.id)||{};k.devs=(k.devs||[]).filter(x=>x!==id);KEYS.set(u.id,k);PH.delete(id);
+  if(phonesFor===u)renderPhones();if(curView==='team')renderTeam();toast('Phone removed');
+}
+
 /* joining, setting up, leaving */
 const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
-function joinLink(u){return location.origin+location.pathname+'#join='+b64u(JSON.stringify({c:S.acct.fb,m:u.id,k:u.key}))}
+const linkFor=(c,id,key,name,role)=>location.origin+location.pathname+'#join='+b64u(JSON.stringify({c,m:id,k:key,n:name||'',r:role==='admin'?'a':'h'}));
+function joinLink(u){return linkFor(S.acct.fb,u.id,u.key,u.name,u.role)}
 function parseJoin(t){
   t=String(t||'').trim();const i=t.indexOf('join=');if(i>=0)t=t.slice(i+5);t=t.split(/[&\s#]/)[0];
   try{
     const o=JSON.parse(unb64u(t));
-    if(o&&o.c&&typeof o.c.a==='string'&&typeof o.c.p==='string'&&o.m&&o.k)return {c:o.c,m:String(o.m),k:String(o.k)};
+    if(o&&o.c&&typeof o.c.a==='string'&&typeof o.c.p==='string'&&o.m&&o.k)return {c:o.c,m:String(o.m),k:String(o.k),n:typeof o.n==='string'?o.n.slice(0,40):'',r:o.r==='a'?'admin':o.r==='h'?'helper':''};
     if(o&&o.u&&o.k)return {old:true};
   }catch(e){}
   return null;
@@ -1831,43 +1925,50 @@ function parseCfg(t){
 function adoptLocalRoutes(meId){
   for(const r of S.routes)if(!r.owner||!r.srv){r.owner=meId;r.srv=false;delete r.so;BASE.delete(r.id)}
 }
-function signedIn(o,me,kv,uid){
-  S.acct={fb:o.c,mid:o.m,key:o.k,kv,uid,me,team:[],seenUt:0,err:''};
+function signedIn(o,me,kv,uid,slot){
+  S.acct={fb:o.c,mid:o.m,key:o.k,kv,uid,me,team:[],seenUt:0,err:'',slot:!!slot};
   adoptLocalRoutes(me.id);
   save();renderTabs();setSync();
   return teamStart();
 }
+function joinAsk(o){
+  return new Promise(res=>{
+    const adm=o.r==='admin',ios=isIOS&&!standalone(),loose=S.routes.filter(r=>!r.owner&&!r.srv).length;
+    openDlg(`<h3></h3><p>${adm?'This is the admin link. You will see every helper’s routes on this device.':'Your routes will sync with your team.'}${!adm&&loose?` The ${loose} route${loose>1?'s':''} already on this phone will be added to this account.`:''}</p>${ios?`<p>On iPhone, Safari and the Home Screen app count as two separate phones. If you use RouteArt from your Home Screen, copy the link and open it there instead.</p><button class="btn ghost" data-r="copy" style="width:100%;margin:2px 0 10px">${IC.copy}Copy link for the Home Screen app</button>`:''}<div class="row"><button class="btn ghost" data-r="0">Cancel</button><button class="btn pri" data-r="1">${ios?'Sign in here':'Sign in'}</button></div>`);
+    $('#dlgbox h3').textContent=o.n?`Sign in as ${o.n}?`:'Sign in with this link?';
+    $$('#dlgbox [data-r]').forEach(b=>b.onclick=async()=>{
+      const r=b.dataset.r;
+      if(r==='copy'){try{await navigator.clipboard.writeText(linkFor(o.c,o.m,o.k,o.n,o.r));toast('Link copied. Open RouteArt from your Home Screen, tap “Join team”, then “Join with a link”.')}catch(err){toast('Copy is not available here')}}
+      closeDlg();res(r==='1');
+    });
+  });
+}
+const NOPLACE='This link can’t be used on this phone. It was replaced or switched off, or it is already signed in on the most phones allowed';
 async function doJoin(o){
   if(o.old)return infoBox('This is an old link','It comes from the Google Sheet version of RouteArt. Ask your admin for a new link.');
   if(S.acct&&S.acct.mid===o.m&&S.acct.key===o.k)return toast('You are already signed in with this link');
-  busy('Checking the link…');
-  let me,kv,uid;
+  if(!await joinAsk(o))return;
+  busy('Signing in…');
+  const prev=S.acct,same=prev&&cfgKey(prev.fb)===cfgKey(o.c);
+  if(prev)teamStop();
+  let me,kv,uid,slot=false;
   try{
     const fb=await fbStart(o.c),u=await within(fbUser(fb),20000);
-    await within(fb.F.setDoc(dref('d',u.uid),{m:o.m,k:o.k,t:Date.now()}),20000);
+    try{await claimSlot(fb,u.uid,o.m,o.k,same&&prev.slot&&prev.uid===u.uid?prev.mid:null);slot=true}
+    catch(e){if(!(e&&e.code==='permission-denied'))throw e;await regPlain(fb,u.uid,o.m,o.k)}
     const d=await within(fb.F.getDoc(dref('m',o.m)),20000);
     if(!d.exists())throw Object.assign(new Error('gone'),{code:'permission-denied'});
     const x=d.data();me={id:o.m,name:String(x.name||'Helper'),role:x.role==='admin'?'admin':'helper'};kv=+x.kv||1;uid=u.uid;
   }catch(e){
-    closeDlg();if(S.acct)teamStart();
+    closeDlg();if(prev&&S.acct===prev){teamUp=false;teamStart()}
     const m=fbErr(e);
-    return infoBox('Could not join',e&&e.code==='permission-denied'?'This link is not valid any more. Ask your admin for a new link.':m==='offline'?'No internet connection. Try again when you have signal.':m);
+    return infoBox('Could not join',e&&e.code==='permission-denied'?NOPLACE+'. Ask your admin.':m==='offline'?'No internet connection. Try again when you have signal.':m);
   }
   closeDlg();
-  const adm=me.role==='admin',n=myRoutes().length;
-  const ok=await confirmBox({title:`Sign in as ${me.name}?`,danger:false,ok:'Sign in',
-    text:adm?'This is the admin link. You will see every helper’s routes on this device.':`Your routes will sync with your team.${n?` The ${n} route${n>1?'s':''} already on this phone will be added to your account.`:''}`});
-  if(!ok){if(S.acct){teamUp=false;teamStart()}return}
-  if(S.acct)await leaveTeam(true,true);
-  await signedIn(o,me,kv,uid);
-  go(adm?'team':'');
+  if(prev)await leaveTeam(true,true);
+  await signedIn(o,me,kv,uid,slot);
+  go(me.role==='admin'?'team':'');
   toast(`Signed in as ${me.name}`);
-  if(isIOS&&!standalone()){
-    openDlg(`<h3>Using the Home Screen app?</h3><p>Your iPhone keeps the Home Screen app separate from Safari. If you use RouteArt from your Home Screen, copy this link, open the app there, tap your team button at the top and choose “Join with a link”.</p><div class="row"><button class="btn ghost" data-r="0">Not now</button><button class="btn pri" data-r="1">${IC.copy}Copy link</button></div>`);
-    const link=joinLink({id:o.m,key:o.k});
-    $('#dlgbox [data-r="0"]').onclick=closeDlg;
-    $('#dlgbox [data-r="1"]').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){toast('Copy is not available here')}closeDlg()};
-  }
 }
 async function joinPrompt(){
   const v=await formBox({title:'Join your team',ok:'Next',note:'Paste the personal link your admin sent you.',fields:[{id:'l',label:'Join link',ph:'https://…#join=…',check:x=>parseJoin(x)?'':'This does not look like a join link'}]});
@@ -1897,9 +1998,9 @@ async function setupTeam(){
     if(t.exists())throw Object.assign(new Error('exists'),{code:'exists'});
     const now=Date.now(),b=F.writeBatch(fb.db);
     b.set(dref('cfg','team'),{admin:mid,created:now});
-    b.set(dref('k',mid),{k:key,role:'admin',on:true});
+    b.set(dref('k',mid),{k:key,role:'admin',on:true,max:3,devs:[u.uid]});
     b.set(dref('m',mid),{name:v.n,role:'admin',on:true,kv:1,created:now});
-    b.set(dref('d',u.uid),{m:mid,k:key,t:now});
+    b.set(dref('d',u.uid),{m:mid,k:key,t:now,l:devLabel()});
     await within(b.commit(),20000);
     uid=u.uid;
   }catch(e){
@@ -1909,13 +2010,17 @@ async function setupTeam(){
   }
   closeDlg();
   if(S.acct)await leaveTeam(true,true);
-  await signedIn({c:v.c,m:mid,k:key},{id:mid,name:v.n,role:'admin'},1,uid);
+  await signedIn({c:v.c,m:mid,k:key},{id:mid,name:v.n,role:'admin'},1,uid,true);
   go('team');
   infoBox('Your team is ready','Next, tap “Add helper” for each helper and send them their personal join link. To also use the admin view on your computer or a second phone, open your team button and choose “Use admin on another device”.');
 }
-async function leaveTeam(silent,switching){
+async function leaveTeam(silent,switching,kicked){
   const A=S.acct;
-  if(A&&FB&&teamUp&&!switching&&A.uid)FB.F.deleteDoc(dref('d',A.uid)).catch(()=>{});
+  if(A&&FB&&teamUp&&!switching&&!kicked&&A.uid){
+    const F=FB.F,b=F.writeBatch(FB.db);
+    if(A.slot)b.update(dref('k',A.mid),{devs:F.arrayRemove(A.uid)});
+    b.delete(dref('d',A.uid));b.commit().catch(()=>{});
+  }
   teamStop();
   S.routes.filter(r=>r.srv||r.owner).forEach(r=>BASE.delete(r.id));
   S.routes=S.routes.filter(r=>!(r.srv||r.owner));
@@ -1923,7 +2028,7 @@ async function leaveTeam(silent,switching){
   persist();renderTabs();setSync();
   if(!silent){go('');toast('Signed out on this device')}
 }
-function kickedOut(msg){if(!teamOn())return;leaveTeam(true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
+function kickedOut(msg){if(!teamOn())return;leaveTeam(true,false,true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
 
 /* account sheet */
 function openAccount(){
@@ -1934,7 +2039,7 @@ function openAccount(){
     return;
   }
   const adm=isAdmin(),L=syncLabel(),p=pendingCount();
-  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p" id="acst"></p><button class="act" data-a="sync">${IC.reset}Refresh now</button>${adm?`<button class="act" data-a="team">${IC.book}Open Team page</button><button class="act" data-a="other">${IC.copy}Use admin on another device</button><button class="act" data-a="akey">${IC.reset}Replace admin link</button>`:''}<button class="act" data-a="full">${IC.download}Reload all routes from the team</button><button class="act bad" data-a="out">${IC.x}${adm?'Sign out on this device':'Leave team on this phone'}</button>`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p" id="acst"></p><button class="act" data-a="sync">${IC.reset}Refresh now</button>${adm?`<button class="act" data-a="team">${IC.book}Open Team page</button><button class="act" data-a="other">${IC.copy}Use admin on another device</button><button class="act" data-a="phones">${IC.phone}Admin phones (${phonesTxt(myId())})…</button><button class="act" data-a="akey">${IC.reset}Replace admin link</button>`:''}<button class="act" data-a="full">${IC.download}Reload all routes from the team</button><button class="act bad" data-a="out">${IC.x}${adm?'Sign out on this device':'Leave team on this phone'}</button>`);
   $('.sh-t',b).textContent=`${S.acct.me.name} (${adm?'admin':'helper'})`;
   $('#acst').textContent=(L.txt==='Live'?'Live: changes from your team show up within a second or two':L.txt)+(p?` · ${p} change${p>1?'s':''} waiting to send`:'')+(S.acct.err&&S.acct.err!=='offline'?` — ${S.acct.err}`:'');
   b.onclick=async e=>{
@@ -1943,7 +2048,8 @@ function openAccount(){
     if(a==='sync'){S.acct.err='';relisten(false);pushAll();toast('Refreshing…')}
     if(a==='full'){S.acct.err='';relisten(true);toast('Reloading your team’s routes…')}
     if(a==='team')go('team');
-    if(a==='other')showLink({id:myId(),name:S.acct.me.name,key:S.acct.key},true);
+    if(a==='other')showLink({id:myId(),name:S.acct.me.name,key:S.acct.key,role:'admin'},true);
+    if(a==='phones')phonesSheet({id:myId(),name:S.acct.me.name});
     if(a==='akey')replaceAdminLink();
     if(a==='out'){
       const ok=await confirmBox({title:adm?'Sign out on this device?':'Leave the team on this phone?',ok:adm?'Sign out':'Leave',
@@ -1954,7 +2060,7 @@ function openAccount(){
 }
 function showLink(u,adminLink){
   if(!u.key)return infoBox('Link not ready','The link is still loading. Try again in a moment.');
-  const link=joinLink(u);
+  const link=joinLink(Object.assign({},u,adminLink?{role:'admin'}:{}));
   openDlg(`<h3>${adminLink?'Admin link':'Join link for '+esc(u.name)}</h3><p>${adminLink?'Open this link on your computer or another phone to use the admin view there. Anyone with this link is the admin, so keep it private.':`Send this to ${esc(u.name)} only, for example on WhatsApp. It signs them in as ${esc(u.name)} and shows only their own routes.`}</p><div class="linkbox"></div><div class="row"><button class="btn ghost" data-r="copy">${IC.copy}Copy</button>${navigator.share?'<button class="btn ghost" data-r="share">Share…</button>':''}<button class="btn pri" data-r="ok">Done</button></div>`);
   $('#dlgbox .linkbox').textContent=link;
   $('#dlgbox').onclick=async e=>{
@@ -1969,9 +2075,9 @@ async function replaceAdminLink(){
   const A=S.acct;if(!teamUp)return infoBox('Not connected','You need an internet connection for this.');
   busy('Saving…');
   const nk=rnd(32),kv=(A.kv||1)+1;
-  try{const F=FB.F,b=F.writeBatch(FB.db);b.update(dref('k',A.mid),{k:nk});b.update(dref('m',A.mid),{kv});b.set(dref('d',A.uid),{m:A.mid,k:nk,t:Date.now()});A.kv=kv;await within(b.commit(),20000);A.key=nk;persist()}
+  try{const F=FB.F,b=F.writeBatch(FB.db);b.update(dref('k',A.mid),{k:nk,devs:[A.uid]});b.update(dref('m',A.mid),{kv});b.set(dref('d',A.uid),{m:A.mid,k:nk,t:Date.now(),l:devLabel()});A.kv=kv;await within(b.commit(),20000);A.key=nk;A.slot=true;persist()}
   catch(e){closeDlg();A.kv=kv-1;return infoBox('Could not save',fbErr(e)==='offline'?'You need an internet connection for this.':fbErr(e))}
-  closeDlg();showLink({id:A.mid,name:A.me.name,key:nk},true);
+  closeDlg();showLink({id:A.mid,name:A.me.name,key:nk,role:'admin'},true);
 }
 
 /* team page (admin only) */
@@ -1989,7 +2095,7 @@ function renderTeam(){
   el.innerHTML=[...act,...off].map(u=>{
     const rs=S.routes.filter(r=>r.owner===u.id),rec=rs.filter(r=>r.created>=Date.now()-LITE_MS);
     const tot=rec.reduce((a,r)=>{const c=cnt(r);a.n+=c.n;a.v+=c.v;return a},{n:0,v:0});
-    const st=u.status!=='active'?'Removed':u.lastSeen?`Active ${ago(u.lastSeen)}`:'Has not opened the app yet';
+    const st=u.status!=='active'?'Removed':(u.lastSeen?`Active ${ago(u.lastSeen)}`:'Has not opened the app yet')+` · ${phonesTxt(u.id)}`;
     const shown=showAll.has(u.id)?rs:rs.slice(0,4);
     return `<article class="hc${u.status!=='active'?' off':''}" data-u="${esc(u.id)}"><div class="hc-h"><span class="av" style="background:${esc(avColor(u.name))}">${esc(initials(u.name))}</span><span class="tx"><b></b><span>${esc(st)}</span></span><button class="ib" data-t="menu" aria-label="Helper options">${IC.more}</button></div><div class="sum">${rs.length} route${rs.length===1?'':'s'}${tot.n?` · ${tot.v} of ${tot.n} stops visited in the last 14 days`:''}</div>${shown.map(r=>{const c=cnt(r),p=c.n?c.v/c.n*100:0;return `<div class="hr" data-r="${esc(r.id)}"><button class="ro" data-t="open"><b></b><span>${esc(fmtDate(r.created))} · ${c.v} of ${c.n} visited</span><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button><button class="ib" data-t="exp" aria-label="Export route to Excel">${IC.download}</button></div>`}).join('')}${rs.length>shown.length?`<button class="morer" data-t="all">Show all ${rs.length} routes</button>`:''}</article>`;
   }).join('');
@@ -2008,14 +2114,14 @@ $('#teamlist').addEventListener('click',e=>{
 $('#baddh').onclick=()=>addHelper();
 $('#btsync').onclick=()=>{if(S.acct)S.acct.err='';relisten(false);pushAll();toast('Refreshing…')};
 async function addHelper(){
-  const v=await formBox({title:'Add helper',ok:'Add',note:'Each helper gets a personal join link. It only shows them their own routes.',fields:[{id:'n',label:'Helper name',check:x=>x?'':'Enter a name'}]});
+  const v=await helperForm();
   if(!v)return;
   if(!teamUp||!navigator.onLine)return infoBox('Could not add helper','You need an internet connection to add a helper.');
   busy('Adding helper…');
   const id='u'+rnd(9),key=rnd(32),now=Date.now();
-  try{const F=FB.F,b=F.writeBatch(FB.db);b.set(dref('k',id),{k:key,role:'helper',on:true});b.set(dref('m',id),{name:v.n,role:'helper',on:true,kv:1,created:now});await within(b.commit(),20000)}
+  try{const F=FB.F,b=F.writeBatch(FB.db);b.set(dref('k',id),{k:key,role:'helper',on:true,max:v.max,devs:[]});b.set(dref('m',id),{name:v.n,role:'helper',on:true,kv:1,created:now});await within(b.commit(),20000)}
   catch(e){closeDlg();return infoBox('Could not add helper',fbErr(e)==='offline'?'Could not reach Firebase. Check your internet connection and try again.':fbErr(e))}
-  KEYS.set(id,{k:key,role:'helper',on:true});
+  KEYS.set(id,{k:key,role:'helper',on:true,max:v.max,devs:[]});
   const u={id,name:v.n,role:'helper',status:'active',kv:1,lastSeen:0,key};
   if(!team().some(x=>x.id===id))S.acct.team.push(u);
   persist();closeDlg();renderTeam();routeListen(id);showLink(u,false);
@@ -2028,28 +2134,29 @@ async function updUser(u,patch,okMsg){
     const F=FB.F,b=F.writeBatch(FB.db),mp={};
     if(patch.name)mp.name=patch.name;
     if(patch.status){mp.on=patch.status==='active';b.update(dref('k',u.id),{on:mp.on})}
-    if(patch.newKey){nk=rnd(32);mp.kv=(u.kv||1)+1;b.update(dref('k',u.id),{k:nk})}
+    if(patch.newKey){nk=rnd(32);mp.kv=(u.kv||1)+1;b.update(dref('k',u.id),{k:nk,devs:[]})}
     b.update(dref('m',u.id),mp);
     await within(b.commit(),20000);
   }catch(e){closeDlg();infoBox('Could not save',fbErr(e)==='offline'?'You need an internet connection for this.':fbErr(e));return null}
   if(patch.name)u.name=patch.name;
   if(patch.status)u.status=patch.status;
-  if(nk){u.key=nk;u.kv=(u.kv||1)+1;KEYS.set(u.id,Object.assign({},KEYS.get(u.id),{k:nk}))}
+  if(nk){u.key=nk;u.kv=(u.kv||1)+1;KEYS.set(u.id,Object.assign({},KEYS.get(u.id),{k:nk,devs:[]}))}
   persist();closeDlg();renderTeam();if(okMsg)toast(okMsg);
   return {key:nk};
 }
 function helperMenu(u){
   const active=u.status==='active',rs=S.routes.filter(r=>r.owner===u.id);
-  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>${active?`<button class="act" data-a="link">${IC.copy}Show join link</button><button class="act" data-a="new">${IC.plus}New route for this helper</button>`:''}${rs.length?`<button class="act" data-a="exp">${IC.download}Export all routes to Excel</button>`:''}<button class="act" data-a="ren">${IC.edit}Rename</button>${active?`<button class="act" data-a="key">${IC.reset}Replace link (old link stops working)</button><button class="act bad" data-a="rm">${IC.trash}Remove helper</button>`:`<button class="act" data-a="back">${IC.check}Restore helper</button>`}`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>${active?`<button class="act" data-a="link">${IC.copy}Show join link</button><button class="act" data-a="phones">${IC.phone}Phones (${phonesTxt(u.id)})…</button><button class="act" data-a="new">${IC.plus}New route for this helper</button>`:''}${rs.length?`<button class="act" data-a="exp">${IC.download}Export all routes to Excel</button>`:''}<button class="act" data-a="ren">${IC.edit}Rename</button>${active?`<button class="act" data-a="key">${IC.reset}Replace link (old link stops working)</button><button class="act bad" data-a="rm">${IC.trash}Remove helper</button>`:`<button class="act" data-a="back">${IC.check}Restore helper</button>`}`);
   $('.sh-t',b).textContent=u.name;
   b.onclick=async e=>{
     const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='x')return;
     closeSheet(true);
     if(a==='link')showLink(u,false);
+    if(a==='phones')phonesSheet(u);
     if(a==='new')newRoute(u.id);
     if(a==='exp')exportRoutes(rs,`${u.name} routes`);
     if(a==='ren'){const v=await formBox({title:'Rename helper',fields:[{id:'n',label:'Name',value:u.name,check:x=>x?'':'Enter a name'}]});if(v)updUser(u,{name:v.n},'Renamed')}
-    if(a==='key'&&await confirmBox({title:'Replace the link?',text:`${u.name}’s current link stops working and their phone is signed out. You then send them the new link.`,ok:'Replace link',danger:false})){const j=await updUser(u,{newKey:true});if(j&&j.key)showLink(u,false)}
+    if(a==='key'&&await confirmBox({title:'Replace the link?',text:`${u.name}’s current link stops working and every phone using it is signed out. You then send them the new link.`,ok:'Replace link',danger:false})){const j=await updUser(u,{newKey:true});if(j&&j.key)showLink(u,false)}
     if(a==='rm'&&await confirmBox({title:`Remove ${u.name}?`,text:`${u.name}’s link stops working and their routes are removed from their phone. Their routes stay here for you, until they expire after 3 months.`,ok:'Remove'}))updUser(u,{status:'removed'},`${u.name} removed`);
     if(a==='back')updUser(u,{status:'active'},`${u.name} restored`);
   };
