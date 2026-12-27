@@ -344,8 +344,33 @@ body.mapmode .offask{bottom:calc(var(--b) + 76px)}
   .toast{bottom:28px}
   .rc-open:hover,.hr .ro:hover,.act:hover,.si:hover{background:rgba(127,127,127,.07)}
 }
+/* sign-in screen */
+.gate{position:fixed;inset:0;z-index:36;background:var(--band);color:#fff;display:flex;align-items:center;justify-content:center;padding:calc(var(--t) + 24px) 20px calc(var(--b) + 24px);overflow-y:auto}
+.gate-in{width:100%;max-width:400px;text-align:center;margin:auto}
+.gate-ic{width:92px;height:92px;border-radius:22px;box-shadow:0 8px 30px rgba(0,0,0,.45);display:block;margin:0 auto}
+.gate h1{font-size:34px;line-height:1.1;margin:16px 0 6px;letter-spacing:-.5px}
+.gate-sub{color:#b9c9cf;margin:0 0 22px;font-size:16px;line-height:1.4}
+.gate-card{background:var(--card);color:var(--ink);border-radius:20px;padding:18px;text-align:left;box-shadow:var(--sh)}
+.gate-card .row{display:flex;gap:10px;margin-top:4px}.gate-card .row .btn{flex:1}.gate-card .fh{margin-bottom:4px}
+.gate-note{color:#b9c9cf;font-size:14px;margin:16px 4px 0;line-height:1.45}
+.gate-setup{background:none;border:0;color:#b9c9cf;text-decoration:underline;font:inherit;font-size:14px;margin-top:14px;padding:10px;cursor:pointer}
+body.gated .offask,body.gated .offbar{display:none!important}
 body.mapmode .toast{bottom:auto;top:calc(var(--t) + 80px);left:10px;transform:none;max-width:calc(100vw - 80px)}
 </style>
+<div id="gate" class="gate" hidden>
+  <div class="gate-in">
+    <img class="gate-ic" src="icon-192.png" alt="">
+    <h1>RouteArt</h1>
+    <p class="gate-sub">Sign in with the personal link your admin sent you.</p>
+    <form class="gate-card" id="gform" novalidate>
+      <label class="f">Join link<input id="g-l" placeholder="https://…#join=…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>
+      <small class="fh" id="g-h"></small>
+      <div class="row"><button type="button" class="btn ghost" id="gpaste">Paste</button><button class="btn pri" type="submit">Sign in</button></div>
+    </form>
+    <p class="gate-note">You can also just tap the link where you received it. On iPhone, if you use RouteArt from your Home Screen, copy the link and paste it here.</p>
+    <button class="gate-setup" id="gsetup" type="button">Admin: set up a new team</button>
+  </div>
+</div>
 <div id="scrim" class="scrim" hidden></div>
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetbody"></div></div>
 <div id="dlg" class="dlg" hidden><div class="dlgbox" id="dlgbox" role="dialog" aria-modal="true"></div></div>
@@ -597,6 +622,7 @@ function route(){
     if(o)doJoin(o);else infoBox('Link not recognised','This join link looks incomplete. Ask your admin to send it again.');
     return;
   }
+  if(!teamOn()){closeSheet(true);if(curView!=='routes')show('routes');return}
   closeSheet(true);closeDlg();
   if(h.startsWith('route-')&&S.routes.some(r=>r.id===h.slice(6))){curId=h.slice(6);show('map')}
   else if(h==='addresses')show('addr');
@@ -941,7 +967,7 @@ $('#offask').addEventListener('click',e=>{
 });
 /* check GitHub for the map now and then; save it by itself on Android Wi-Fi, otherwise ask */
 async function offAuto(force){
-  if(!hasCaches()||offBusy)return;
+  if(!teamOn()||!hasCaches()||offBusy)return;
   const now=Date.now();
   if(S.offmap&&!await offSavedOk()){S.offmap=null;persist()}
   if(!force&&S.offChecked&&now-S.offChecked<12*3600e3)return;
@@ -1821,7 +1847,27 @@ function setSync(){
 document.addEventListener('visibilitychange',()=>{if(!teamOn())return;if(document.visibilityState==='visible'){teamStart();seenTick(true);pushAll()}else pushAll()});
 addEventListener('online',()=>{if(!teamOn())return;if(S.acct.err==='offline')S.acct.err='';teamStart();schedulePush();setSync()});
 addEventListener('offline',()=>setSync());
-function renderTabs(){const t=$('.tabs [data-v=team]');if(t)t.hidden=!isAdmin();document.body.classList.toggle('admin',isAdmin())}
+function renderTabs(){const t=$('.tabs [data-v=team]');if(t)t.hidden=!isAdmin();document.body.classList.toggle('admin',isAdmin());gate()}
+/* sign-in screen: RouteArt only works on a phone signed in with a join link */
+function gate(){
+  const on=!teamOn(),g=$('#gate');if(!g)return;
+  if(on&&g.hidden){closeSheet(true);if(typeof closeCard==='function')closeCard()}
+  g.hidden=!on;document.body.classList.toggle('gated',on);
+}
+function gErr(m){const h=$('#g-h');h.textContent=m;h.classList.toggle('err',!!m)}
+$('#gform').onsubmit=e=>{
+  e.preventDefault();
+  const v=$('#g-l').value,o=parseJoin(v);
+  if(!o)return gErr(v.trim()?'This does not look like a join link. Ask your admin to send it again.':'Paste your join link first.');
+  gErr('');doJoin(o);
+};
+$('#g-l').oninput=()=>gErr('');
+if(!(navigator.clipboard&&navigator.clipboard.readText))$('#gpaste').hidden=true;
+$('#gpaste').onclick=async()=>{
+  try{const t=(await navigator.clipboard.readText()||'').trim();$('#g-l').value=t;const o=parseJoin(t);if(o){gErr('');doJoin(o)}else gErr(t?'The copied text is not a join link.':'Nothing copied yet. Copy your join link first.')}
+  catch(e){gErr('Paste is not allowed here. Press and hold the box and choose Paste.')}
+};
+$('#gsetup').onclick=()=>setupTeam();
 
 /* Phone limits: each link works on at most 1, 2 or 3 phones (the admin chooses). The list of
    phones signed in with a link is kept with its key (k/{member}.devs), and Firebase's rules
@@ -1938,7 +1984,7 @@ function joinAsk(o){
     $('#dlgbox h3').textContent=o.n?`Sign in as ${o.n}?`:'Sign in with this link?';
     $$('#dlgbox [data-r]').forEach(b=>b.onclick=async()=>{
       const r=b.dataset.r;
-      if(r==='copy'){try{await navigator.clipboard.writeText(linkFor(o.c,o.m,o.k,o.n,o.r));toast('Link copied. Open RouteArt from your Home Screen, tap “Join team”, then “Join with a link”.')}catch(err){toast('Copy is not available here')}}
+      if(r==='copy'){try{await navigator.clipboard.writeText(linkFor(o.c,o.m,o.k,o.n,o.r));toast('Link copied. Open RouteArt from your Home Screen and paste it on the sign-in screen.')}catch(err){toast('Copy is not available here')}}
       closeDlg();res(r==='1');
     });
   });
@@ -2221,7 +2267,7 @@ if(teamOn())teamStart();
 if(S.moved){delete S.moved;persist();setTimeout(()=>infoBox('Team sync has moved to Firebase','Your routes are still on this phone. To sync with your team again, open the new link from your admin. If you are the admin, follow the new setup guide and set up the team again.'),600)}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{});
 setTimeout(()=>offAuto(false),5000);
-setTimeout(()=>loadXLSX().catch(()=>{}),2500);
+setTimeout(()=>{if(teamOn())loadXLSX().catch(()=>{})},2500);
 window.__rm={get S(){return S},get map(){return map}};
 }
 </script>
