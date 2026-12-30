@@ -178,6 +178,10 @@ body.mapmode .tabs{display:none}
   .sc-h h3{margin:0;font-size:22px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}
   .sc-meta{font-size:13px;color:var(--mute);margin-top:3px}
   .sc-meta .vd{color:var(--ok);font-weight:700}
+  .sc-meta .cbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 6px 0 8px;margin:2px 2px 2px 0;border-radius:13px;border:1.5px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:800;cursor:pointer;vertical-align:middle}
+  .sc-meta .cbtn i{width:11px;height:11px;border-radius:50%;flex:none}
+  .sc-meta .cbtn svg{width:15px;height:15px;color:var(--mute)}
+  .sw{cursor:pointer}
   .addr{margin:8px 0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
   .nav2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .here{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 12px}
@@ -277,6 +281,12 @@ body.mapmode .tabs{display:none}
 .btn.sm svg{width:17px;height:17px}
 .btn:disabled{opacity:.45;cursor:default}
 .selbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px;flex:none}
+.cfilt{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px;flex:none}
+.cfilt .hchip{height:32px;padding:0 10px 0 9px;font-size:13px;border-radius:16px;background:none;color:var(--ink);cursor:pointer}
+.cfilt .hchip i{width:11px;height:11px}
+.cfilt .hchip small{font-weight:700;color:var(--mute)}
+.cfilt .hchip.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.lgh{font-size:12px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:12px 4px 4px}
 .selbar .hchip{height:34px;padding:0 12px;border-radius:17px;border:1.5px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
 .selbar .hchip i{width:11px;height:11px;border-radius:50%}
 .selbar .hchip.on{border-color:var(--acc);color:var(--acc)}
@@ -422,7 +432,9 @@ const IC={
   map:I('<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   team:I('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16.5 14.4c2.3.3 3.9 2 4.5 4.6"/>'),
   give:I('<path d="M4 12h12M12 6l6 6-6 6"/><circle cx="20" cy="12" r="1.2" fill="currentColor"/>'),
-  phone:I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>')
+  phone:I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'),
+  drop:I('<path d="M12 3.5c3.2 4.1 6 7.2 6 10.6a6 6 0 0 1-12 0c0-3.4 2.8-6.5 6-10.6z"/>'),
+  down:I('<path d="M7 10l5 5 5-5"/>')
 };
 const COMPASS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l3.4 9.5H8.6z" fill="#d6127e"/><path d="M12 21.5L8.6 12h6.8z" fill="currentColor" opacity=".4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
 $$('[data-ic]').forEach(e=>e.outerHTML=IC[e.dataset.ic]);
@@ -469,7 +481,15 @@ function hav(a,b){const R=6371e3,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lng-a.
 const fmtDist=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?1:0)+' km';
 const gUrl=s=>`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=driving`;
 const wUrl=s=>`https://waze.com/ul?ll=${s.lat},${s.lng}&navigate=yes`;
-const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'});
+/* Stores sort by the code inside their name: "(M) 9004 OH" and "XX 9004" by 9004, "C503 WD" by C503,
+   "CM - Clementi Mall" by CM. Equal codes fall back to the whole name. */
+function storeCode(n){
+  const t=String(n??'').replace(/^\s*(\([^)]*\)\s*)+/,'').trim().split(/\s+/);
+  if(t.length>1&&/^[A-Za-z]+$/.test(t[0])&&/^\d/.test(t[1]))return t[1];
+  return t[0]||'';
+}
+const cmpTxt=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+const byName=(a,b)=>cmpTxt(storeCode(a.name),storeCode(b.name))||cmpTxt(a.name,b.name);
 function parseCoords(t){
   t=String(t||'').trim();if(!t)return null;
   try{t=decodeURIComponent(t)}catch(e){}
@@ -1137,11 +1157,11 @@ function openStop(id,fly,quiet){
   const r=cur(),s=r&&r.stops.find(x=>x.id===id);if(!s)return closeCard();
   selId=id;refreshSel();
   const c=$('#stopcard');c.hidden=false;
-  c.innerHTML=`<div class="sc-h"><i class="sw" style="background:${esc(s.hex)}"></i><div class="tx"><h3></h3><div class="sc-meta"></div></div><button class="ib" data-a="close" aria-label="Close">${IC.x}</button></div><p class="addr"></p><div class="here" hidden></div><div class="nav2"><a class="nbtn g" href="${gUrl(s)}" target="_blank" rel="noopener">${IC.nav}Google Maps</a><a class="nbtn w" href="${wUrl(s)}" target="_blank" rel="noopener">${IC.nav}Waze</a></div><div class="sc-row"><button class="btn visit${s.visited?' done':''}" data-a="visit">${s.visited?IC.reset+'Undo visited':IC.check+'Mark visited'}</button>${s.visited?`<button class="btn" data-a="next">${IC.next}Next</button>`:''}<button class="btn icon" data-a="copy" aria-label="Copy address">${IC.copy}</button><button class="btn icon del" data-a="del" aria-label="Delete stop">${IC.trash}</button></div>`;
+  c.innerHTML=`<div class="sc-h"><i class="sw" data-a="color" title="Change pin colour" style="background:${esc(s.hex)}"></i><div class="tx"><h3></h3><div class="sc-meta"></div></div><button class="ib" data-a="close" aria-label="Close">${IC.x}</button></div><p class="addr"></p><div class="here" hidden></div><div class="nav2"><a class="nbtn g" href="${gUrl(s)}" target="_blank" rel="noopener">${IC.nav}Google Maps</a><a class="nbtn w" href="${wUrl(s)}" target="_blank" rel="noopener">${IC.nav}Waze</a></div><div class="sc-row"><button class="btn visit${s.visited?' done':''}" data-a="visit">${s.visited?IC.reset+'Undo visited':IC.check+'Mark visited'}</button>${s.visited?`<button class="btn" data-a="next">${IC.next}Next</button>`:''}<button class="btn icon" data-a="copy" aria-label="Copy address">${IC.copy}</button><button class="btn icon del" data-a="del" aria-label="Delete stop">${IC.trash}</button></div>`;
   $('h3',c).textContent=s.name;
   const meta=$('.sc-meta',c);
-  meta.innerHTML=`<span></span> · <span class="${s.visited?'vd':''}"></span><span></span>`;
-  meta.children[0].textContent=s.color;
+  meta.innerHTML=`<button class="cbtn" data-a="color" aria-label="Change pin colour"><i style="background:${esc(s.hex)}"></i><span></span>${IC.down}</button> <span class="${s.visited?'vd':''}"></span><span></span>`;
+  meta.children[0].querySelector('span').textContent=s.color;
   meta.children[1].textContent=s.visited?`Visited ${fmtTime(s.vt)}`:'Not visited';
   meta.children[2].textContent=me?` · ${fmtDist(hav(me,s))} away`:'';
   $('.addr',c).textContent=s.address||`${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}`;
@@ -1169,7 +1189,29 @@ $('#stopcard').addEventListener('click',async e=>{
   if(a==='next')nextStop(s);
   if(a==='copy'){try{await navigator.clipboard.writeText(s.address||`${s.lat}, ${s.lng}`);toast('Address copied')}catch(err){toast('Copy is not available here')}}
   if(a==='del')delStop(s);
+  if(a==='color')pickColor([s.id]);
 });
+/* pin colour: one stop from its card, or many from the stops list (this route only) */
+function pickColor(ids,fromList){
+  const r=cur();if(!r)return;
+  const xs=r.stops.filter(s=>ids.includes(s.id));if(!xs.length)return;
+  const now=xs.every(x=>x.color===xs[0].color)?xs[0].color:'';
+  const list=colorCounts(r.stops).map(c=>[c.label,c.hex]);PALETTE.forEach(p=>{if(!list.some(x=>x[0]===p[0]))list.push(p)});
+  sheetKind='color';
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s">Changes the pin colour in this route only.</p><div class="cpick">${list.map(([n,h])=>`<button type="button" data-c="${esc(n)}" data-h="${esc(h)}" class="${n===now?'on':''}"><i style="background:${esc(h)}"></i></button>`).join('')}</div>`);
+  $('.sh-t',b).textContent=xs.length===1?`Pin colour for ${xs[0].name}`:`Pin colour for ${xs.length} stops`;
+  $$('.cpick button',b).forEach(x=>x.append(x.dataset.c));
+  b.onclick=e=>{const c=e.target.closest('.cpick [data-c]');if(!c)return;closeSheet(true);setColor(xs,c.dataset.c,c.dataset.h);if(fromList)openList(false)};
+}
+function setColor(xs,label,hex){
+  const r=cur();if(!r)return;
+  const ch=xs.filter(x=>x.color!==label).map(x=>[x,x.color,x.hex]);
+  if(!ch.length)return;
+  const redraw=()=>{save();refreshMap();if(selId&&selStop())openStop(selId,false,true);if(sheetKind==='list')renderList()};
+  ch.forEach(([x])=>{x.color=label;x.hex=hex});redraw();
+  const hid=(r.hidden||[]).includes(label)?` (${label} pins are hidden on the map)`:'';
+  toast((ch.length===1?`${ch[0][0].name} is now ${label}`:`${ch.length} stops are now ${label}`)+hid,()=>{ch.forEach(([x,l,h])=>{x.color=l;x.hex=h});redraw()});
+}
 function setVisited(s,v){
   const prev={v:s.visited,t:s.vt};
   s.visited=v;s.vt=v?Date.now():null;save();refreshMap();openStop(s.id);
@@ -1192,13 +1234,15 @@ async function delStop(s){
 }
 
 /* ---------- stops list (with select, copy and move) ---------- */
-const lf={q:'',show:'todo',sort:'order',mode:false,sel:new Set()};
+const lf={q:'',show:'todo',sort:'name',cols:new Set(),rid:null,mode:false,sel:new Set()};
 function openList(selectMode){
   const r=cur();if(!ready(r))return;sheetKind='list';lf.mode=!!selectMode;lf.sel=new Set();
-  openSheet(`<div class="sh-h" id="lhead"></div><div class="search">${IC.search}<input id="lq" type="search" placeholder="Search name or address" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="seg" id="lshow"></div><div class="sortrow"><span>Sort</span><div class="seg" id="lsort"><button data-v="order">Import order</button><button data-v="near">Nearest</button><button data-v="name">Name</button></div></div><div class="selbar" id="lsel" hidden></div><div class="sl" id="sl"></div><div class="actbar" id="lact" hidden><button class="btn ghost" data-t="copy">${IC.copy}Copy to…</button><button class="btn pri" data-t="move">${IC.next}Move to…</button></div>`,{tall:true});
+  if(lf.rid!==r.id){lf.rid=r.id;lf.cols=new Set()}
+  openSheet(`<div class="sh-h" id="lhead"></div><div class="search">${IC.search}<input id="lq" type="search" placeholder="Search name, then address" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="seg" id="lshow"></div><div class="cfilt" id="lcol"></div><div class="sortrow"><span>Sort</span><div class="seg" id="lsort"><button data-v="name">Name</button><button data-v="near">Nearest</button><button data-v="order">Import order</button></div></div><div class="selbar" id="lsel" hidden></div><div class="sl" id="sl"></div><div class="actbar" id="lact" hidden><button class="btn ghost" data-t="color">${IC.drop}Colour…</button><button class="btn ghost" data-t="copy">${IC.copy}Copy to…</button><button class="btn pri" data-t="move">${IC.next}Move to…</button></div>`,{tall:true});
   $('#lq').value=lf.q;
   $('#lq').addEventListener('input',e=>{lf.q=e.target.value;renderList()});
   $('#lshow').onclick=e=>{const v=e.target.closest('[data-v]');if(v){lf.show=v.dataset.v;renderList()}};
+  $('#lcol').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const c=b.dataset.c;if(!c)lf.cols.clear();else if(lf.cols.has(c))lf.cols.delete(c);else lf.cols.add(c);renderList()};
   $('#lsort').onclick=e=>{const v=e.target.closest('[data-v]');if(!v)return;lf.sort=v.dataset.v;if(lf.sort==='near'&&!me){toast('Finding your location…');startGps(true)}renderList()};
   $('#lhead').onclick=e=>{
     if(e.target.closest('[data-a="sel"]')){lf.mode=true;renderList()}
@@ -1217,26 +1261,42 @@ function openList(selectMode){
     if(lf.mode){const id=it.dataset.id;lf.sel.has(id)?lf.sel.delete(id):lf.sel.add(id);it.classList.toggle('on',lf.sel.has(id));updSel();return}
     closeSheet();openStop(it.dataset.id,true);
   };
-  $('#lact').onclick=e=>{const t=e.target.closest('[data-t]');if(t&&lf.sel.size)pickDest(t.dataset.t)};
+  $('#lact').onclick=e=>{const t=e.target.closest('[data-t]');if(!t||!lf.sel.size)return;if(t.dataset.t==='color')return pickColor([...lf.sel],true);pickDest(t.dataset.t)};
   renderList();
 }
-function listShown(r){
-  const q=keyOf(lf.q);
-  let xs=r.stops.filter(s=>(lf.show==='all'||(lf.show==='done')===s.visited)&&(!q||keyOf(s.name).includes(q)||keyOf(s.address).includes(q)));
-  if(lf.sort==='near'&&me)xs=xs.map(s=>[hav(me,s),s]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-  else if(lf.sort==='name')xs=[...xs].sort(byName);
+/* stores whose name matches come first; stores that match only by address follow */
+function listParts(r){
+  const q=keyOf(lf.q),cs=lf.cols;
+  const base=r.stops.filter(s=>(lf.show==='all'||(lf.show==='done')===s.visited)&&(!cs.size||cs.has(s.color)));
+  if(!q)return {nm:sortStops(base),ad:[]};
+  const nm=[],ad=[];
+  for(const s of base){if(keyOf(s.name).includes(q))nm.push(s);else if(keyOf(s.address).includes(q))ad.push(s)}
+  return {nm:sortStops(nm),ad:sortStops(ad)};
+}
+function sortStops(xs){
+  if(lf.sort==='near'&&me)return xs.map(s=>[hav(me,s),s]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  if(lf.sort==='name')return [...xs].sort(byName);
   return xs;
 }
+function listShown(r){const p=listParts(r);return [...p.nm,...p.ad]}
 function renderList(){
   const r=cur();if(!r||sheetKind!=='list'||!$('#sl'))return;
   const hid=new Set(r.hidden||[]);
   for(const id of [...lf.sel])if(!r.stops.some(s=>s.id===id))lf.sel.delete(id);
-  const v=r.stops.filter(s=>s.visited).length;
-  $('#lshow').innerHTML=[['todo',`To visit (${r.stops.length-v})`],['done',`Visited (${v})`],['all',`All (${r.stops.length})`]].map(([k,t])=>`<button data-v="${k}" class="${lf.show===k?'on':''}">${t}</button>`).join('');
+  /* colour chips: tap one to list only that colour, tap more to add them, All to show every colour */
+  const allCols=colorCounts(r.stops);
+  for(const c of [...lf.cols])if(!allCols.some(x=>x.label===c))lf.cols.delete(c);
+  const inShow=r.stops.filter(s=>lf.show==='all'||(lf.show==='done')===s.visited);
+  const lc=$('#lcol');lc.hidden=allCols.length<2;
+  lc.innerHTML=`<button class="hchip${lf.cols.size?'':' on'}" data-c="">All colours</button>`+allCols.map(c=>`<button class="hchip${lf.cols.has(c.label)?' on':''}" data-c="${esc(c.label)}"><i style="background:${esc(c.hex)}"></i><b></b><small>${inShow.filter(s=>s.color===c.label).length}</small></button>`).join('');
+  $$('#lcol [data-c] b').forEach(b=>b.textContent=b.parentNode.dataset.c);
+  const inCol=r.stops.filter(s=>!lf.cols.size||lf.cols.has(s.color)),v=inCol.filter(s=>s.visited).length;
+  $('#lshow').innerHTML=[['todo',`To visit (${inCol.length-v})`],['done',`Visited (${v})`],['all',`All (${inCol.length})`]].map(([k,t])=>`<button data-v="${k}" class="${lf.show===k?'on':''}">${t}</button>`).join('');
   $$('#lsort button').forEach(b=>b.classList.toggle('on',b.dataset.v===lf.sort));
-  const xs=listShown(r);
+  const {nm,ad}=listParts(r);
+  const row=s=>`<button class="si${s.visited?' v':''}${hid.has(s.color)&&!lf.mode?' hid':''}${lf.sel.has(s.id)?' on':''}" data-id="${esc(s.id)}"><span class="cb">${IC.check}</span><i class="dot" style="background:${esc(s.hex)}"></i><span class="tx"><b>${esc(s.name)}</b><span>${esc(s.address)}</span></span>${me?`<span class="ds">${fmtDist(hav(me,s))}</span>`:''}${s.visited?`<span class="ck">${IC.check}</span>`:''}</button>`;
   $('#sl').classList.toggle('picking',lf.mode);
-  $('#sl').innerHTML=xs.length?xs.map(s=>`<button class="si${s.visited?' v':''}${hid.has(s.color)&&!lf.mode?' hid':''}${lf.sel.has(s.id)?' on':''}" data-id="${esc(s.id)}"><span class="cb">${IC.check}</span><i class="dot" style="background:${esc(s.hex)}"></i><span class="tx"><b>${esc(s.name)}</b><span>${esc(s.address)}</span></span>${me?`<span class="ds">${fmtDist(hav(me,s))}</span>`:''}${s.visited?`<span class="ck">${IC.check}</span>`:''}</button>`).join(''):`<p class="empty">${r.stops.length?'No stops here.':'This route has no stops yet. Import an Excel file or add a stop.'}</p>`;
+  $('#sl').innerHTML=nm.length||ad.length?nm.map(row).join('')+(ad.length?`<p class="lgh">In address (${ad.length})</p>`+ad.map(row).join(''):''):`<p class="empty">${!r.stops.length?'This route has no stops yet. Import an Excel file or add a stop.':lf.q.trim()?'No store name or address matches.':'No stops here.'}</p>`;
   updSel();
 }
 function updSel(){
@@ -1248,9 +1308,7 @@ function updSel(){
   $('#lsel').hidden=!lf.mode;$('#lact').hidden=!lf.mode;
   if(!lf.mode)return;
   const shown=listShown(r);
-  const cols=colorCounts(shown);
-  $('#lsel').innerHTML=`<button class="hchip" data-s="all">Select all shown (${shown.length})</button>${n?'<button class="hchip" data-s="none">Clear</button>':''}`+cols.map(c=>{const on=shown.filter(x=>x.color===c.label).every(x=>lf.sel.has(x.id));return `<button class="hchip${on?' on':''}" data-s="${esc(c.label)}"><i style="background:${esc(c.hex)}"></i><b></b></button>`}).join('');
-  $$('#lsel [data-s] b').forEach(b=>b.textContent=`${b.parentNode.dataset.s} ${cols.find(c=>c.label===b.parentNode.dataset.s).n}`);
+  $('#lsel').innerHTML=`<button class="hchip" data-s="all">Select all shown (${shown.length})</button>${n?'<button class="hchip" data-s="none">Clear</button>':''}`;
   $$('#lact button').forEach(b=>b.disabled=!n);
 }
 function pickDest(mode){
