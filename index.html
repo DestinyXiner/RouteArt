@@ -123,8 +123,10 @@ body.mapmode .tabs{display:none}
       <button class="btn pri" id="baddnew"><span data-ic="plus"></span>New address</button>
       <button class="btn line" id="baimp"><span data-ic="file"></span>Import Excel</button>
       <button class="btn line" id="baexp"><span data-ic="download"></span>Export</button>
+      <button class="btn line" id="basel" hidden><span data-ic="check"></span>Select</button>
     </div>
   </header>
+  <div class="apick" id="apick" hidden></div>
   <style>
   .search{position:relative;margin-bottom:8px;flex:none}
   .search input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px 0 42px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
@@ -135,11 +137,22 @@ body.mapmode .tabs{display:none}
   .tx{flex:1;display:block}
   .ai b{display:block;font-size:16px;overflow-wrap:anywhere}
   .ai .tx span{color:var(--mute);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .apick{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+  .apick b{flex:1 1 100%;font-size:17px;font-weight:800}
+  .apick .btn{height:40px;padding:0 12px;font-size:14px}
+  .apick .btn.danger{margin-left:auto}
+  .apick .btn:disabled{opacity:.45}
+  .ai .cb{display:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);flex:none;place-items:center;color:transparent}
+  .ai .cb svg{width:16px;height:16px}
+  .picking .ai .cb{display:grid}
+  .picking .ai .pinic{display:none}
+  .picking .ai.on{background:rgba(214,18,126,.08)}
+  .picking .ai.on .cb{background:var(--acc);border-color:var(--acc);color:#fff}
   .note{font-size:13px;color:var(--mute);margin:2px 2px 10px}
   </style>
   <div class="scroll-y">
     <div class="search"><span data-ic="search"></span><input id="aq" type="search" placeholder="Search store code or address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
-    <p class="note">One entry per store. Importing the same store again replaces its details here.</p>
+    <p class="note">One entry per store. Importing the same store again replaces its details here, and your notes stay.</p>
     <div id="alist"></div>
   </div>
 </section>
@@ -184,6 +197,13 @@ body.mapmode .tabs{display:none}
   .sw{cursor:pointer}
   .addr{margin:8px 0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
   .nav2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .nts{display:block;width:100%;text-align:left;background:color-mix(in srgb,#e8c300 13%,var(--card));color:var(--ink);border:1.5px solid color-mix(in srgb,#c99a06 45%,var(--line));border-radius:12px;padding:8px 11px;margin:-2px 0 12px;font:inherit;max-height:26vh;overflow-y:auto;cursor:pointer}
+  .nts .n1{display:block;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+  .nts .n1+.n1{margin-top:7px}
+  .nts .n1 small{display:block;font-size:12px;font-weight:800;color:var(--mute)}
+  .nts .n1.wait{color:var(--mute)}
+  .nadd{display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:-6px 0 8px;padding:0;background:none;border:0;color:var(--acc);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+  .nadd svg{width:18px;height:18px}
   .here{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 12px}
   .here .hl{font-size:13px;font-weight:800;color:var(--mute);width:100%}
   .hchip{height:36px;padding:0 12px 0 9px;border-radius:18px;border:1.5px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;max-width:100%}
@@ -262,6 +282,13 @@ body.mapmode .tabs{display:none}
 .si{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line)}
 .si .tx b{display:block;font-size:16px;overflow-wrap:anywhere}
 .si .tx span{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si .tx span.nl,.ai .tx span.nl{display:flex;align-items:center;gap:4px;color:var(--ink);font-size:13px;font-weight:600;margin-top:2px;white-space:normal}
+.nl svg{width:15px;height:15px;flex:none;color:#c99a06}
+.nl em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hl2 .ai{display:block;cursor:default}
+.hl2 .ai .n1{display:block;font-size:14px;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hl2 .ai .n1 small{display:block;font-size:12px;font-weight:800;color:var(--mute)}
+label.f textarea.nta{min-height:62px;font:inherit;font-size:16px}
 .si .ds{font-size:13px;font-weight:700;color:var(--mute);flex:none}
 .si.v .tx b{text-decoration:line-through;color:var(--mute)}
 .si.hid{opacity:.5}
@@ -434,7 +461,7 @@ const IC={
   give:I('<path d="M4 12h12M12 6l6 6-6 6"/><circle cx="20" cy="12" r="1.2" fill="currentColor"/>'),
   phone:I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'),
   drop:I('<path d="M12 3.5c3.2 4.1 6 7.2 6 10.6a6 6 0 0 1-12 0c0-3.4 2.8-6.5 6-10.6z"/>'),
-  down:I('<path d="M7 10l5 5 5-5"/>')
+  down:I('<path d="M7 10l5 5 5-5"/>'),note:I('<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6M8.5 8.5h7M8.5 12h4"/>')
 };
 const COMPASS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l3.4 9.5H8.6z" fill="#d6127e"/><path d="M12 21.5L8.6 12h6.8z" fill="currentColor" opacity=".4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
 $$('[data-ic]').forEach(e=>e.outerHTML=IC[e.dataset.ic]);
@@ -469,6 +496,7 @@ let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
 if(!S||!Array.isArray(S.routes)||!S.addr||typeof S.addr!=='object') S={routes:[],addr:{}};
 S.style=S.style||'streets';
+if(!S.agone||typeof S.agone!=='object')S.agone={};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save on this phone (storage full or blocked)');return false}}
 function save(){commitAll();const ok=persist();schedulePush();return ok}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
@@ -499,6 +527,40 @@ function parseCoords(t){
   if(Math.abs(lat)>90&&Math.abs(lng)<=90)[lat,lng]=[lng,lat];
   if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return null;
   return {lat,lng};
+}
+
+/* ---------- address list entries and notes ---------- */
+/* S.addr[key] = store details + this person's own notes:
+     p  permanent note (pt: when written)      shown on every visit
+     x  next-visit note (xt: when written)     waits until the store is added again after xf
+   S.agone[key] = when a store was deleted from the list.
+   A stop itself carries: nt note for this visit only, at when it was (last) requested,
+   pa when the admin put it on a helper's route. */
+const NOTE_MAX=500,cutNote=t=>String(t??'').trim().slice(0,NOTE_MAX);
+function putAddr(k,x,t){
+  const e=S.addr[k];
+  if(e&&e.name===x.name&&(e.address||'')===(x.address||'')&&e.lat===x.lat&&e.lng===x.lng)return e;
+  delete S.agone[k];
+  return S.addr[k]=Object.assign({},e,{name:x.name,address:x.address||'',lat:x.lat,lng:x.lng,updated:t||Date.now()});
+}
+function delAddr(k){delete S.addr[k];S.agone[k]=Date.now()}
+function setNotes(k,p,x){
+  const e=S.addr[k],now=Date.now();if(!e)return;
+  if(p!==undefined){p=cutNote(p);if(p!==(e.p||'')){e.p=p;e.pt=now}}
+  if(x!==undefined){x=cutNote(x);if(x!==(e.x||'')){if(!e.x||!x)e.xf=now;e.x=x;e.xt=now}}
+}
+const nextOn=s=>{const e=S.addr[s.key];return !!(e&&e.x&&(s.at||0)>(e.xf||0))};
+function notesOf(s){const e=S.addr[s.key]||{};return {p:e.p||'',v:s.nt||'',x:e.x||'',on:nextOn(s)}}
+const noteLine=t=>t?`<span class="nl">${IC.note}<em>${esc(t.replace(/\s+/g,' '))}</em></span>`:'';
+const stopNoteLine=s=>{const n=notesOf(s);return noteLine([n.v,n.on?n.x:'',n.p].filter(Boolean).join(' · '))};
+const pushedTo=r=>isAdmin()&&!!r.owner&&r.owner!==myId();
+/* the same store is requested again: a fresh visit, so the old visit's own note goes */
+function askAgain(xs,r){
+  return new Promise(res=>{
+    const n=xs.length,names=xs.slice(0,6).map(s=>s.name).join(', ')+(n>6?` and ${n-6} more`:'');
+    openDlg(`<h3>${n===1?'Visit this stop again?':`Visit ${n} stops again?`}</h3><p>${n===1?'This store is':'These stores are'} already marked visited in “${esc(r.name)}”:</p><p><b>${esc(names)}</b></p><p>“Visit again” makes ${n===1?'it':'them'} not visited. The earlier visit time and visit-only note are cleared.</p><div class="row"><button type="button" class="btn ghost" data-r="0">Keep visited</button><button type="button" class="btn pri" data-r="1">Visit again</button></div>`);
+    $$('#dlgbox [data-r]').forEach(b=>b.onclick=()=>{closeDlg();res(b.dataset.r==='1')});
+  });
 }
 
 /* ---------- toast, dialogs, sheets ---------- */
@@ -579,7 +641,7 @@ async function parseFile(X,f){
     for(let h=0;h<Math.min(aoa.length,15);h++){
       const hd=(aoa[h]||[]).map(v=>String(v??'').trim().toLowerCase().replace(/[\s_]+/g,' '));
       const fi=re=>hd.findIndex(v=>re.test(v));
-      const c={name:fi(/^(name|store|store name|store code|code|stop|stop name|outlet|alias)$/),addr:fi(/addr/),lat:fi(/^lat(itude)?$/),lng:fi(/^(lng|lon|long|longitude)$/),col:fi(/^(pin )?colou?r$/)};
+      const c={name:fi(/^(name|store|store name|store code|code|stop|stop name|outlet|alias)$/),addr:fi(/addr/),lat:fi(/^lat(itude)?$/),lng:fi(/^(lng|lon|long|longitude)$/),col:fi(/^(pin )?colou?r$/),np:fi(/^permanent( (notes?|remarks?))?$/),nx:fi(/^next[ -]visit( (notes?|remarks?))?$/),nv:fi(/^((this |current )?visit |one[ -]time )?(notes?|remarks?)$/)};
       if(c.name<0||c.lat<0||c.lng<0)continue;
       const rows=[];let skipped=0;
       for(const row of aoa.slice(h+1)){
@@ -588,7 +650,7 @@ async function parseFile(X,f){
         let lat=num(row[c.lat]),lng=num(row[c.lng]);
         if(Math.abs(lat)>90&&Math.abs(lng)<=90)[lat,lng]=[lng,lat];
         if(!name||!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0)){skipped++;continue}
-        rows.push({name,address:c.addr>=0?String(row[c.addr]??'').trim():'',lat,lng,color:c.col>=0?row[c.col]:''});
+        rows.push({name,address:c.addr>=0?String(row[c.addr]??'').trim():'',lat,lng,color:c.col>=0?row[c.col]:'',np:c.np>=0?cutNote(row[c.np]):'',nx:c.nx>=0?cutNote(row[c.nx]):'',nv:c.nv>=0?cutNote(row[c.nv]):''});
       }
       return {rows,skipped};
     }
@@ -601,31 +663,45 @@ async function importFiles(files,r){
   busy(files.length>1?`Reading ${files.length} files…`:'Reading file…');
   let X;
   try{X=await loadXLSX()}catch(e){closeDlg();await infoBox('Could not open the Excel reader','Check your internet connection and try again.');return}
-  const rep=[];
+  const rep=[],got=[];
   for(const f of files){
-    try{
-      const {rows,skipped}=await parseFile(X,f);
-      let add=0,upd=0,an=0,ar=0;
-      const idx=new Map(r?r.stops.map(s=>[s.key,s]):[]);
-      const now=Date.now();
-      for(const x of rows){
-        const k=keyOf(x.name);
-        if(S.addr[k])ar++;else an++;
-        S.addr[k]={name:x.name,address:x.address,lat:x.lat,lng:x.lng,updated:now};
-        if(r){
-          const c=normColor(x.color),ex=idx.get(k);
-          if(ex){Object.assign(ex,{name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex});upd++}
-          else{const s={id:uid(),key:k,name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex,visited:false,vt:null};r.stops.push(s);idx.set(k,s);add++}
-        }
-      }
-      rep.push({f:f.name,ok:1,n:rows.length,add,upd,an,ar,skipped});
-    }catch(e){rep.push({f:f.name,ok:0,err:e.message||String(e)})}
+    try{got.push({f,...await parseFile(X,f)})}catch(e){got.push({f,err:e.message||String(e)})}
+  }
+  /* stores already visited in this route: requested again, or keep them visited? */
+  let again=false;
+  if(r){
+    const inFile=new Set(got.flatMap(g=>(g.rows||[]).map(x=>keyOf(x.name)))),old=r.stops.filter(s=>s.visited&&inFile.has(s.key));
+    if(old.length)again=await askAgain(old,r);
+    if(!S.routes.includes(r)||r.lite){closeDlg();return infoBox('Import stopped','This route changed while the file was being read. Open it and import again.')}
+  }
+  const now=Date.now(),push=r&&pushedTo(r);
+  const idx=new Map(r?r.stops.map(s=>[s.key,s]):[]);
+  for(const g of got){
+    if(g.err){rep.push({f:g.f.name,ok:0,err:g.err});continue}
+    let add=0,upd=0,an=0,ar=0,re=0;
+    for(const x of g.rows){
+      const k=keyOf(x.name);
+      if(S.addr[k])ar++;else an++;
+      putAddr(k,x,now);
+      setNotes(k,x.np||undefined,r?undefined:x.nx||undefined);
+      if(!r)continue;
+      const c=normColor(x.color),ex=idx.get(k);
+      if(ex){
+        const moved=ex.name!==x.name||ex.address!==x.address||ex.lat!==x.lat||ex.lng!==x.lng;
+        Object.assign(ex,{name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex});
+        if(ex.visited&&again){ex.visited=false;ex.vt=null;ex.nt='';re++}
+        if(!ex.visited){ex.at=now;if(x.nv)ex.nt=x.nv}
+        if(push&&(moved||!ex.visited))ex.pa=now;
+        upd++;
+      }else{const s={id:uid(),key:k,name:x.name,address:x.address,lat:x.lat,lng:x.lng,color:c.label,hex:c.hex,visited:false,vt:null,at:now,nt:x.nv,pa:push?now:0};r.stops.push(s);idx.set(k,s);add++}
+    }
+    rep.push({f:g.f.name,ok:1,n:g.rows.length,add,upd,an,ar,re,skipped:g.skipped});
   }
   save();closeDlg();
-  if(curView==='map')refreshMap();
+  if(curView==='map'){refreshMap();if(selId&&selStop())openStop(selId,false,true)}
   if(curView==='addr')renderAddr();
   if(curView==='routes')renderRoutes();
-  const html=rep.map(x=>x.ok?`<div class="rep"><b>${esc(x.f)}</b><span>${x.n} stops read${x.skipped?` · ${x.skipped} rows skipped (no name or coordinates)`:''}</span>${r?`<span>Route: ${x.add} added${x.upd?`, ${x.upd} updated`:''}</span>`:''}<span>Address list: ${x.an} new${x.ar?`, ${x.ar} replaced`:''}</span></div>`:`<div class="rep bad"><b>${esc(x.f)}</b><span>${esc(x.err)}</span></div>`).join('');
+  const html=rep.map(x=>x.ok?`<div class="rep"><b>${esc(x.f)}</b><span>${x.n} stops read${x.skipped?` · ${x.skipped} rows skipped (no name or coordinates)`:''}</span>${r?`<span>Route: ${x.add} added${x.upd?`, ${x.upd} updated`:''}${x.re?` · ${x.re} to visit again`:''}</span>`:''}<span>Address list: ${x.an} new${x.ar?`, ${x.ar} replaced`:''}</span></div>`:`<div class="rep bad"><b>${esc(x.f)}</b><span>${esc(x.err)}</span></div>`).join('');
   await infoBox(r?`Imported into ${r.name}`:'Imported to address list',html,true);
   if(r&&curView==='map'&&curId===r.id)fitAll();
 }
@@ -657,6 +733,7 @@ function show(v){
   $$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(v!=='map'){closeCard();if(was==='map')pauseGps()}
   if(v==='routes')renderRoutes();
+  if(v!=='addr')ap.on=false;
   if(v==='addr')renderAddr();
   if(v==='team')renderTeam();
   if(v==='map')enterMap();
@@ -737,7 +814,9 @@ async function giveRoute(r){
     const x=e.target.closest('[data-u]');if(!x)return;
     closeSheet(true);
     if(x.dataset.u===r.owner)return;
-    r.owner=x.dataset.u;save();
+    const now=Date.now();r.owner=x.dataset.u;
+    if(!r.lite)r.stops.forEach(s=>{if(!s.visited)s.at=now;s.pa=pushedTo(r)?now:0});
+    save();
     if(curView==='map'){updateTop()}else if(curView==='team')renderTeam();else renderRoutes();
     toast(`${r.name} given to ${uname(r.owner)}`);
   };
@@ -760,28 +839,111 @@ async function deleteRoute(r){
 
 /* ---------- address list page ---------- */
 const addrArr=()=>Object.entries(S.addr).map(([k,a])=>({k,...a})).sort(byName);
+/* admin: select one, several or all stores to delete */
+const ap={on:false,sel:new Set(),shown:[]};
+function drawPick(){
+  const n=ap.sel.size;
+  $('#basel').hidden=!isAdmin()||ap.on||!Object.keys(S.addr).length;
+  $('#apick').hidden=!ap.on;$('#alist').classList.toggle('picking',ap.on);
+  if(!ap.on)return;
+  $('#apick').innerHTML=`<b>${n} selected</b><button class="btn ghost" data-p="all">Select all${$('#aq').value.trim()?' shown':''} (${ap.shown.length})</button>${n?'<button class="btn ghost" data-p="none">Clear</button>':''}<button class="btn ghost" data-p="off">Cancel</button><button class="btn danger" data-p="del" ${n?'':'disabled'}>Delete…</button>`;
+}
+$('#basel').onclick=()=>{ap.on=true;ap.sel.clear();renderAddr()};
+$('#apick').onclick=e=>{
+  const p=e.target.closest('[data-p]')?.dataset.p;if(!p)return;
+  if(p==='del')return delStores([...ap.sel]);
+  if(p==='all')ap.shown.forEach(k=>ap.sel.add(k));
+  if(p==='none')ap.sel.clear();
+  if(p==='off')ap.on=false;
+  renderAddr();
+};
+async function delStores(ks){
+  ks=ks.filter(k=>S.addr[k]);const n=ks.length;if(!n)return;
+  const what=n===1?S.addr[ks[0]].name:`${n} stores`,it=n===1?'It is':'They are';
+  const all=await new Promise(res=>{
+    let every=false;
+    openDlg(`<h3></h3><div class="seg" id="dsc"><button type="button" data-v="me">My list only</button><button type="button" data-v="all">All accounts</button></div><p id="dst" style="margin-top:12px"></p><div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button type="button" class="btn danger" data-r="1"></button></div>`);
+    $('#dlgbox h3').textContent=`Delete ${what}?`;
+    const draw=()=>{
+      $$('#dsc button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='all')===every));
+      $('#dst').textContent=every?`${it} removed from your address list and every helper’s, with all notes, including notes the helpers wrote. Helpers get no message. Stops already in routes stay. This can’t be undone.`:`${it} removed from your address list, with your notes. Helpers’ lists and stops already in routes stay.`;
+      $('#dlgbox [data-r="1"]').textContent=every?'Delete everywhere':'Delete';
+    };
+    $('#dsc').onclick=e=>{const v=e.target.closest('[data-v]');if(v){every=v.dataset.v==='all';draw()}};
+    draw();
+    $$('#dlgbox [data-r]').forEach(b=>b.onclick=()=>{closeDlg();res(b.dataset.r==='1'?every:null)});
+  });
+  if(all===null)return;
+  if(all&&!await delEverywhere(ks))return;
+  const was=ks.filter(k=>S.addr[k]).map(k=>[k,S.addr[k]]);
+  was.forEach(([k])=>delAddr(k));
+  ap.on=false;save();renderAddr();
+  if(all)return toast(`${n===1?what:n+' stores'} deleted from all accounts`);
+  toast(n===1?`${what} deleted`:`${n} stores deleted`,()=>{const t=Date.now();was.forEach(([k,a])=>{if(S.addr[k])return;delete S.agone[k];S.addr[k]={...a,updated:t}});save();renderAddr()});
+}
+/* Remove stores from the helpers' backed-up lists; their phones follow by themselves. Only stores
+   a helper already has are marked, so no list ever receives the name of a store it did not have. */
+async function delEverywhere(ks){
+  const net=()=>infoBox('Nothing was deleted','You need an internet connection to delete from all accounts.');
+  if(!teamUp||!navigator.onLine){await net();return false}
+  busy('Deleting…');
+  try{
+    const F=FB.F,q=await within(F.getDocs(cref('ad')),20000),got=new Set(q.docs.map(d=>d.id));
+    const miss=helpers().filter(u=>u.status==='active'&&u.lastSeen&&!got.has(u.id)).map(u=>u.name);
+    if(miss.length){
+      closeDlg();
+      if(!await confirmBox({title:'Some lists can’t be reached yet',text:`${miss.join(', ')} ${miss.length===1?'has':'have'} not opened the updated RouteArt, so ${miss.length===1?'that list is':'those lists are'} not in the team’s backup. To delete there too, cancel and try again after they open it.`,ok:'Delete from the others'}))return false;
+      busy('Deleting…');
+    }
+    const b=F.writeBatch(FB.db),now=Date.now();let w=0;
+    for(const d of q.docs){
+      if(d.id===myId())continue;
+      const x=d.data()||{},args=[];
+      for(const k of ks){
+        const a=x.a&&k in x.a?decA(x.a[k]):null;if(!a||a.gone)continue;
+        args.push(new F.FieldPath('a',k),JSON.stringify([0,Math.max(now,a.t+1)]));
+        if(x.n&&k in x.n)args.push(new F.FieldPath('n',k),F.deleteField());
+      }
+      if(args.length){b.update(dref('ad',d.id),'ut',F.serverTimestamp(),...args);w++}
+    }
+    if(w)await within(b.commit(),30000);
+    closeDlg();return true;
+  }catch(e){
+    closeDlg();
+    if(e&&e.code==='permission-denied')await infoBox('Nothing was deleted','Firebase refused. Publish the new security rules from the setup guide, then try again.');
+    else if(fbErr(e)==='offline')await infoBox('Not finished','The connection dropped. Your own list was not changed. Try again when you have signal.');
+    else await infoBox('Nothing was deleted',fbErr(e));
+    return false;
+  }
+}
 function renderAddr(){
   const q=keyOf($('#aq').value),all=addrArr();
-  $('#acount').textContent=`${all.length} store${all.length===1?'':'s'} saved`;
+  $('#acount').textContent=`${all.length} store${all.length===1?'':'s'} saved${adTxt()}`;
   const xs=q?all.filter(a=>keyOf(a.name).includes(q)||keyOf(a.address).includes(q)):all;
-  $('#alist').innerHTML=xs.length?xs.map(a=>`<button class="ai" data-k="${esc(a.k)}"><span class="pinic">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address||`${a.lat}, ${a.lng}`)}</span></span></button>`).join(''):`<p class="empty">${all.length?'No matches.':'No addresses yet. Import an Excel route list or add one by hand.'}</p>`;
+  if(!isAdmin())ap.on=false;
+  if(!ap.on)ap.sel.clear();
+  for(const k of [...ap.sel])if(!S.addr[k])ap.sel.delete(k);
+  ap.shown=xs.map(a=>a.k);drawPick();
+  $('#alist').innerHTML=xs.length?xs.map(a=>`<button class="ai${ap.sel.has(a.k)?' on':''}" data-k="${esc(a.k)}"><span class="cb">${IC.check}</span><span class="pinic">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address||`${a.lat}, ${a.lng}`)}</span>${noteLine([a.p,a.x].filter(Boolean).join(' · '))}</span></button>`).join(''):`<p class="empty">${all.length?'No matches.':'No addresses yet. Import an Excel route list or add one by hand.'}</p>`;
 }
 $('#aq').addEventListener('input',renderAddr);
-$('#alist').addEventListener('click',e=>{const b=e.target.closest('.ai');if(b)addrMenu(b.dataset.k)});
+$('#alist').addEventListener('click',e=>{const b=e.target.closest('.ai');if(!b)return;const k=b.dataset.k;if(!ap.on)return addrMenu(k);ap.sel.has(k)?ap.sel.delete(k):ap.sel.add(k);b.classList.toggle('on',ap.sel.has(k));drawPick()});
 $('#baddnew').onclick=()=>editAddr(null);
 $('#baimp').onclick=()=>pickFiles().then(fs=>importFiles(fs,null));
 $('#baexp').onclick=exportAddr;
 function addrMenu(k){
   const a=S.addr[k];if(!a)return;
-  const b=openSheet(`<div class="sh-t"></div><p class="sh-p"></p><p class="sh-s">${a.lat.toFixed(6)}, ${a.lng.toFixed(6)} · updated ${esc(fmtDate(a.updated))}</p><button class="act" data-a="add">${IC.plus}Add to a route</button><a class="act" href="${gUrl(a)}" target="_blank" rel="noopener">${IC.nav}Open in Google Maps</a><button class="act" data-a="edit">${IC.edit}Edit</button><button class="act bad" data-a="del">${IC.trash}Delete from address list</button>`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-p"></p><p class="sh-s">${a.lat.toFixed(6)}, ${a.lng.toFixed(6)} · updated ${esc(fmtDate(a.updated))}</p>${a.p||a.x?`<button class="nts" data-a="note">${a.p?`<span class="n1"><small>Permanent note</small>${esc(a.p)}</span>`:''}${a.x?`<span class="n1"><small>Next-visit note</small>${esc(a.x)}</span>`:''}</button>`:''}<button class="act" data-a="add">${IC.plus}Add to a route</button><button class="act" data-a="note">${IC.note}${a.p||a.x?'Edit notes':'Add a note'}</button><a class="act" href="${gUrl(a)}" target="_blank" rel="noopener">${IC.nav}Open in Google Maps</a><button class="act" data-a="edit">${IC.edit}Edit</button><button class="act bad" data-a="del">${IC.trash}Delete from address list</button>`);
   $('.sh-t',b).textContent=a.name;$('.sh-p',b).textContent=a.address||'No address';
   b.onclick=async e=>{
-    const x=e.target.closest('[data-a]')?.dataset.a;if(!x)return;
+    const x=e.target.closest('[data-a]')?.dataset.a;if(!x||x==='x')return;
     b.onclick=null;
     if(x==='add')return addToRouteSheet(k);
     closeSheet(true);
     if(x==='edit')editAddr(k);
-    if(x==='del'&&await confirmBox({title:'Delete this address?',text:`${a.name} will be removed from the address list. Stops already in routes are not changed.`,ok:'Delete'})){delete S.addr[k];save();renderAddr();toast('Address deleted',()=>{S.addr[k]=a;save();renderAddr()})}
+    if(x==='note')editNotes(k,null);
+    if(x==='del'&&isAdmin())return delStores([k]);
+    if(x==='del'&&await confirmBox({title:'Delete this address?',text:`${a.name} and its notes will be removed from the address list. Stops already in routes are not changed.`,ok:'Delete'})){delAddr(k);save();renderAddr();toast('Address deleted',()=>{delete S.agone[k];S.addr[k]={...a,updated:Date.now()};save();renderAddr()})}
   };
 }
 let addColor='Blue';
@@ -796,15 +958,40 @@ function addToRouteSheet(k){
     if(c){addColor=c.dataset.c;$$('.cpick button',b).forEach(x=>x.classList.toggle('on',x===c));return}
     const rb=e.target.closest('[data-r]');if(!rb)return;
     const r=S.routes.find(x=>x.id===rb.dataset.r);if(!r)return;
-    const res=addStop(r,k,addColor);closeSheet();
-    toast(res?`${a.name} added to ${r.name}`:`${a.name} is already in ${r.name}`);
+    closeSheet(true);
+    addStop(r,k,addColor).then(res=>toast(!res?`${a.name} is already in ${r.name}`:res.again?`${a.name} is to visit again in ${r.name}`:`${a.name} added to ${r.name}`));
   };
 }
-function addStop(r,k,color){
-  const a=S.addr[k];if(!a||r.stops.some(s=>s.key===k))return null;
-  const c=normColor(color);
-  const s={id:uid(),key:k,name:a.name,address:a.address,lat:a.lat,lng:a.lng,color:c.label,hex:c.hex,visited:false,vt:null};
-  r.stops.push(s);save();return s;
+/* add a store from the address list; if it is already there and visited, ask whether to visit it again */
+async function addStop(r,k,color){
+  const a=S.addr[k];if(!a)return null;
+  const c=normColor(color),old=r.stops.find(s=>s.key===k);
+  if(old){
+    if(!old.visited||!await askAgain([old],r)||!r.stops.includes(old))return null;
+    const now=Date.now();
+    Object.assign(old,{name:a.name,address:a.address,lat:a.lat,lng:a.lng,color:c.label,hex:c.hex,visited:false,vt:null,at:now,nt:'',pa:pushedTo(r)?now:0});
+    save();return {s:old,again:true};
+  }
+  const now=Date.now(),s={id:uid(),key:k,name:a.name,address:a.address,lat:a.lat,lng:a.lng,color:c.label,hex:c.hex,visited:false,vt:null,at:now,nt:'',pa:pushedTo(r)?now:0};
+  r.stops.push(s);save();return {s};
+}
+/* notes: k = store in the address list; s = the stop when opened from a route */
+function editNotes(k,s){
+  const e=S.addr[k]||{},r=s?cur():null,on=s&&nextOn(s),him=r&&pushedTo(r)?uname(r.owner):'';
+  const box=(id,l,v,h)=>`<label class="f">${l}<textarea class="nta" id="${id}" rows="2" maxlength="${NOTE_MAX}">${esc(v)}</textarea></label><small class="fh">${h}</small>`;
+  openDlg(`<h3></h3><form id="ntf">${s?box('nt-v','This visit only',s.nt||'',him?`Stays with this stop in this route. ${esc(him)} sees it too.`:'Stays with this stop in this route only.'):''}${box('nt-p','Permanent',e.p||'',`Shows every time this store is in a route.${him?` Only you see it, not ${esc(him)}.`:''}`)}${box('nt-x','Next visit',e.x||'',(on?'Showing now. You are asked to remove it when you mark this stop visited.':'Waits until this store is added to a route again.')+(him?` Only you see it, not ${esc(him)}.`:''))}<div class="row"><button type="button" class="btn ghost" data-r="0">Cancel</button><button class="btn pri" type="submit">Save</button></div></form>`);
+  $('#dlgbox h3').textContent='Notes for '+(s?s.name:e.name);
+  $('#ntf [data-r="0"]').onclick=closeDlg;
+  $('#ntf').onsubmit=ev=>{
+    ev.preventDefault();
+    const p=$('#nt-p').value,x=$('#nt-x').value,v=s?cutNote($('#nt-v').value):'';closeDlg();
+    /* the stop may have been refreshed by the team while typing */
+    const st=s&&r?r.stops.find(z=>z.id===s.id):null;
+    if(st)st.nt=v;
+    if(!S.addr[k]&&s&&(p.trim()||x.trim()))putAddr(k,s);
+    setNotes(k,p,x);save();toast('Notes saved');
+    if(s){if(selId===s.id)openStop(s.id,false,true)}else renderAddr();
+  };
 }
 async function editAddr(k,thenAddTo){
   const a=k?S.addr[k]:null;
@@ -819,16 +1006,18 @@ async function editAddr(k,thenAddTo){
   if(!v)return;
   const nk=keyOf(v.n),p=parseCoords(v.c);
   if(nk!==k&&S.addr[nk]&&!await confirmBox({title:'Replace existing store?',text:`${S.addr[nk].name} is already in the address list. Replace its details?`,ok:'Replace',danger:false}))return;
-  if(k&&nk!==k)delete S.addr[k];
-  S.addr[nk]={name:v.n,address:v.ad,lat:p.lat,lng:p.lng,updated:Date.now()};
+  const keep=k&&nk!==k?S.addr[k]:null;
+  if(keep)delAddr(k);
+  putAddr(nk,{name:v.n,address:v.ad,lat:p.lat,lng:p.lng});
+  if(keep){const e=S.addr[nk],now=Date.now();if(keep.p)Object.assign(e,{p:keep.p,pt:now});if(keep.x)Object.assign(e,{x:keep.x,xt:now,xf:keep.xf||0})}
   save();
-  if(thenAddTo){const s=addStop(thenAddTo,nk,addColor);refreshMap();if(s){toast(`${v.n} added`);openStop(s.id,true)}else toast(`${v.n} is already in this route`)}
+  if(thenAddTo){const q=await addStop(thenAddTo,nk,addColor);refreshMap();if(q){toast(q.again?`${v.n} is to visit again`:`${v.n} added`);openStop(q.s.id,true)}else toast(`${v.n} is already in this route`)}
   else{renderAddr();toast(a?'Address updated':'Address saved')}
 }
 async function exportAddr(){
   const all=addrArr();if(!all.length)return toast('The address list is empty');
   let X;try{X=await loadXLSX()}catch(e){return infoBox('Could not open the Excel tools','Check your internet connection and try again.')}
-  const ws=X.utils.json_to_sheet(all.map(a=>({name:a.name,address:a.address,latitude:a.lat,longitude:a.lng,Color:'Blue'})),{header:['name','address','latitude','longitude','Color']});
+  const ws=X.utils.json_to_sheet(all.map(a=>({name:a.name,address:a.address,latitude:a.lat,longitude:a.lng,Color:'Blue','Permanent note':a.p||'','Next visit note':a.x||''})),{header:['name','address','latitude','longitude','Color','Permanent note','Next visit note']});
   const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Address list');
   const d=new Date();
   try{X.writeFile(wb,`Address_list_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.xlsx`)}catch(e){toast('Export is not available here')}
@@ -1157,7 +1346,7 @@ function openStop(id,fly,quiet){
   const r=cur(),s=r&&r.stops.find(x=>x.id===id);if(!s)return closeCard();
   selId=id;refreshSel();
   const c=$('#stopcard');c.hidden=false;
-  c.innerHTML=`<div class="sc-h"><i class="sw" data-a="color" title="Change pin colour" style="background:${esc(s.hex)}"></i><div class="tx"><h3></h3><div class="sc-meta"></div></div><button class="ib" data-a="close" aria-label="Close">${IC.x}</button></div><p class="addr"></p><div class="here" hidden></div><div class="nav2"><a class="nbtn g" href="${gUrl(s)}" target="_blank" rel="noopener">${IC.nav}Google Maps</a><a class="nbtn w" href="${wUrl(s)}" target="_blank" rel="noopener">${IC.nav}Waze</a></div><div class="sc-row"><button class="btn visit${s.visited?' done':''}" data-a="visit">${s.visited?IC.reset+'Undo visited':IC.check+'Mark visited'}</button>${s.visited?`<button class="btn" data-a="next">${IC.next}Next</button>`:''}<button class="btn icon" data-a="copy" aria-label="Copy address">${IC.copy}</button><button class="btn icon del" data-a="del" aria-label="Delete stop">${IC.trash}</button></div>`;
+  c.innerHTML=`<div class="sc-h"><i class="sw" data-a="color" title="Change pin colour" style="background:${esc(s.hex)}"></i><div class="tx"><h3></h3><div class="sc-meta"></div></div><button class="ib" data-a="close" aria-label="Close">${IC.x}</button></div><p class="addr"></p>${noteCard(s)}<div class="here" hidden></div><div class="nav2"><a class="nbtn g" href="${gUrl(s)}" target="_blank" rel="noopener">${IC.nav}Google Maps</a><a class="nbtn w" href="${wUrl(s)}" target="_blank" rel="noopener">${IC.nav}Waze</a></div><div class="sc-row"><button class="btn visit${s.visited?' done':''}" data-a="visit">${s.visited?IC.reset+'Undo visited':IC.check+'Mark visited'}</button>${s.visited?`<button class="btn" data-a="next">${IC.next}Next</button>`:''}<button class="btn icon" data-a="copy" aria-label="Copy address">${IC.copy}</button><button class="btn icon del" data-a="del" aria-label="Delete stop">${IC.trash}</button></div>`;
   $('h3',c).textContent=s.name;
   const meta=$('.sc-meta',c);
   meta.innerHTML=`<button class="cbtn" data-a="color" aria-label="Change pin colour"><i style="background:${esc(s.hex)}"></i><span></span>${IC.down}</button> <span class="${s.visited?'vd':''}"></span><span></span>`;
@@ -1179,6 +1368,11 @@ function openStop(id,fly,quiet){
     else if(pt.y>H-ch-12||pt.y<top+44)map.easeTo({center:[s.lng,s.lat],offset:off,duration:400});
   });
 }
+function noteCard(s){
+  const n=notesOf(s),row=(l,t,c)=>t?`<span class="n1${c||''}"><small>${l}</small>${esc(t)}</span>`:'';
+  const h=row('This visit',n.v)+(n.on?row('Next-visit note, for this visit',n.x):'')+row('Permanent',n.p)+(n.on?'':row('Saved for the next visit',n.x,' wait'));
+  return h?`<button type="button" class="nts" data-a="note" aria-label="Edit notes">${h}</button>`:`<button type="button" class="nadd" data-a="note">${IC.note}Add a note</button>`;
+}
 function closeCard(){selId=null;$('#stopcard').hidden=true;refreshSel()}
 $('#stopcard').addEventListener('click',async e=>{
   const go=e.target.closest('[data-go]');if(go)return openStop(go.dataset.go);
@@ -1190,6 +1384,7 @@ $('#stopcard').addEventListener('click',async e=>{
   if(a==='copy'){try{await navigator.clipboard.writeText(s.address||`${s.lat}, ${s.lng}`);toast('Address copied')}catch(err){toast('Copy is not available here')}}
   if(a==='del')delStop(s);
   if(a==='color')pickColor([s.id]);
+  if(a==='note')editNotes(s.key,s);
 });
 /* pin colour: one stop from its card, or many from the stops list (this route only) */
 function pickColor(ids,fromList){
@@ -1216,6 +1411,19 @@ function setVisited(s,v){
   const prev={v:s.visited,t:s.vt};
   s.visited=v;s.vt=v?Date.now():null;save();refreshMap();openStop(s.id);
   toast(v?`${s.name} marked visited`:`${s.name} marked not visited`,()=>{s.visited=prev.v;s.vt=prev.t;save();refreshMap();if(selId===s.id)openStop(s.id)});
+  if(v&&nextOn(s))askNext(s);
+}
+/* visited: is the next-visit note done with? */
+async function askNext(s){
+  const k=s.key,e=S.addr[k],was={x:e.x,xf:e.xf};
+  if(!await new Promise(res=>{
+    openDlg(`<h3>Remove the next-visit note?</h3><p></p><div class="nts" style="cursor:default;margin:0 0 12px"><span class="n1">${esc(e.x)}</span></div><div class="row"><button type="button" class="btn ghost" data-r="0">Keep it</button><button type="button" class="btn pri" data-r="1">Remove</button></div>`);
+    $('#dlgbox p').textContent=`${s.name} is marked visited. If you keep the note, it shows again on the next visit.`;
+    $$('#dlgbox [data-r]').forEach(b=>b.onclick=()=>{closeDlg();res(b.dataset.r==='1')});
+  }))return;
+  const draw=()=>{save();if(selId===s.id)openStop(s.id,false,true)};
+  setNotes(k,undefined,'');draw();
+  toast('Next-visit note removed',()=>{const q=S.addr[k];if(q){q.x=was.x;q.xf=was.xf;q.xt=Date.now();draw()}});
 }
 function nextStop(s){
   const r=cur();if(!r)return;
@@ -1294,7 +1502,7 @@ function renderList(){
   $('#lshow').innerHTML=[['todo',`To visit (${inCol.length-v})`],['done',`Visited (${v})`],['all',`All (${inCol.length})`]].map(([k,t])=>`<button data-v="${k}" class="${lf.show===k?'on':''}">${t}</button>`).join('');
   $$('#lsort button').forEach(b=>b.classList.toggle('on',b.dataset.v===lf.sort));
   const {nm,ad}=listParts(r);
-  const row=s=>`<button class="si${s.visited?' v':''}${hid.has(s.color)&&!lf.mode?' hid':''}${lf.sel.has(s.id)?' on':''}" data-id="${esc(s.id)}"><span class="cb">${IC.check}</span><i class="dot" style="background:${esc(s.hex)}"></i><span class="tx"><b>${esc(s.name)}</b><span>${esc(s.address)}</span></span>${me?`<span class="ds">${fmtDist(hav(me,s))}</span>`:''}${s.visited?`<span class="ck">${IC.check}</span>`:''}</button>`;
+  const row=s=>`<button class="si${s.visited?' v':''}${hid.has(s.color)&&!lf.mode?' hid':''}${lf.sel.has(s.id)?' on':''}" data-id="${esc(s.id)}"><span class="cb">${IC.check}</span><i class="dot" style="background:${esc(s.hex)}"></i><span class="tx"><b>${esc(s.name)}</b><span>${esc(s.address)}</span>${stopNoteLine(s)}</span>${me?`<span class="ds">${fmtDist(hav(me,s))}</span>`:''}${s.visited?`<span class="ck">${IC.check}</span>`:''}</button>`;
   $('#sl').classList.toggle('picking',lf.mode);
   $('#sl').innerHTML=nm.length||ad.length?nm.map(row).join('')+(ad.length?`<p class="lgh">In address (${ad.length})</p>`+ad.map(row).join(''):''):`<p class="empty">${!r.stops.length?'This route has no stops yet. Import an Excel file or add a stop.':lf.q.trim()?'No store name or address matches.':'No stops here.'}</p>`;
   updSel();
@@ -1337,22 +1545,32 @@ function pickDest(mode){
     transfer(r,d,ids,mode,true);
   };
 }
-function transfer(src,dst,ids,mode,created){
+async function transfer(src,dst,ids,mode,created){
   if(!src||!dst)return;
   const pick=new Set(ids),mv=mode==='move';
+  /* already visited in the route they go to: visit again? (moving an already visited stop is not a new request) */
+  const req=new Set(src.stops.filter(s=>pick.has(s.id)&&!(mv&&s.visited)).map(s=>s.key)),old=dst.stops.filter(s=>s.visited&&req.has(s.key));
+  const again=old.length?await askAgain(old,dst):false;
+  if(!S.routes.includes(src)||!S.routes.includes(dst)||src.lite||dst.lite)return toast('The route changed. Try again.');
   const prevSrc=src.stops.slice(),prevDst=dst.stops.slice();
-  const have=new Set(dst.stops.map(s=>s.key));
-  let done=0,dup=0;
+  const at=new Map(dst.stops.map((s,i)=>[s.key,i])),now=Date.now(),pa=pushedTo(dst)?now:0,other=(src.owner||'')!==(dst.owner||'');
+  let done=0,dup=0,re=0;
   for(const s of src.stops){
     if(!pick.has(s.id))continue;
-    if(have.has(s.key)){dup++;continue}
-    have.add(s.key);
-    dst.stops.push(mv?s:{...s,id:uid(),visited:false,vt:null});
+    if(at.has(s.key)){
+      const i=at.get(s.key),o=dst.stops[i];
+      if(again&&o.visited&&!(mv&&s.visited)){dst.stops[i]={...o,name:s.name,address:s.address,lat:s.lat,lng:s.lng,color:s.color,hex:s.hex,visited:false,vt:null,at:now,nt:s.visited?'':s.nt||'',pa};re++}
+      else dup++;
+      continue;
+    }
+    at.set(s.key,dst.stops.length);
+    dst.stops.push(mv?{...s,at:other&&!s.visited?now:s.at||0,pa}:{...s,id:uid(),visited:false,vt:null,at:now,nt:s.visited?'':s.nt||'',pa});
     done++;
   }
   if(mv)src.stops=src.stops.filter(s=>!pick.has(s.id));
   save();closeCard();refreshMap();
   let msg=`${done} stop${done===1?'':'s'} ${mv?'moved':'copied'} to ${teamOn()&&dst.owner&&dst.owner!==myId()?uname(dst.owner)+' · ':''}${dst.name}`;
+  if(re)msg=(done?msg+' · ':'')+`${re} to visit again in ${dst.name}`;
   if(dup)msg+=mv?` · ${dup} already there, removed here`:` · ${dup} already there`;
   toast(msg,()=>{src.stops=prevSrc;dst.stops=prevDst;if(created)S.routes=S.routes.filter(x=>x!==dst);save();refreshMap();toast('Transfer undone')});
 }
@@ -1362,9 +1580,9 @@ function openAdd(){
   const r=cur();if(!ready(r))return;sheetKind='add';
   const b=openSheet(`<div class="sh-h"><div class="sh-t">Add stop</div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><div class="lbl" style="margin-top:0">Pin colour</div>${colorPickHtml(addColor,colorCounts(r.stops))}<div class="search">${IC.search}<input id="aq2" type="search" placeholder="Search address list" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="sl" id="al2"></div><button class="btn ghost wide" data-a="new" style="margin-top:10px;flex:none">${IC.plus}New address</button>`,{tall:true});
   const draw=()=>{
-    const q=keyOf($('#aq2').value),all=addrArr(),have=new Set(r.stops.map(s=>s.key));
+    const q=keyOf($('#aq2').value),all=addrArr(),have=new Set(r.stops.filter(s=>!s.visited).map(s=>s.key)),seen=new Set(r.stops.filter(s=>s.visited).map(s=>s.key));
     const xs=(q?all.filter(a=>keyOf(a.name).includes(q)||keyOf(a.address).includes(q)):all).slice(0,300);
-    $('#al2').innerHTML=xs.length?xs.map(a=>`<button class="si" data-k="${esc(a.k)}" ${have.has(a.k)?'disabled':''}><span class="pinic" style="color:#1e6fe0">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address)}</span></span>${have.has(a.k)?'<span class="tag">In route</span>':`<span class="ck" style="color:var(--acc)">${IC.plus}</span>`}</button>`).join(''):`<p class="empty">${all.length?'No matches.':'Your address list is empty. Import an Excel file first, or add a new address.'}</p>`;
+    $('#al2').innerHTML=xs.length?xs.map(a=>`<button class="si" data-k="${esc(a.k)}" ${have.has(a.k)?'disabled':''}><span class="pinic" style="color:#1e6fe0">${IC.pin}</span><span class="tx"><b>${esc(a.name)}</b><span>${esc(a.address)}</span>${noteLine([a.p,a.x].filter(Boolean).join(' · '))}</span>${have.has(a.k)?'<span class="tag">In route</span>':seen.has(a.k)?'<span class="tag">Visited · add again</span>':`<span class="ck" style="color:var(--acc)">${IC.plus}</span>`}</button>`).join(''):`<p class="empty">${all.length?'No matches.':'Your address list is empty. Import an Excel file first, or add a new address.'}</p>`;
   };
   $('#aq2').addEventListener('input',draw);
   b.onclick=e=>{
@@ -1372,8 +1590,7 @@ function openAdd(){
     if(c){addColor=c.dataset.c;$$('.cpick button',b).forEach(x=>x.classList.toggle('on',x===c));return}
     if(e.target.closest('[data-a="new"]')){closeSheet(true);editAddr(null,r);return}
     const it=e.target.closest('.si[data-k]');if(!it||it.disabled)return;
-    const s=addStop(r,it.dataset.k,addColor);
-    if(s){refreshMap();toast(`${s.name} added (${s.color})`);draw()}
+    addStop(r,it.dataset.k,addColor).then(q=>{if(!q)return;refreshMap();toast(q.again?`${q.s.name} is to visit again (${q.s.color})`:`${q.s.name} added (${q.s.color})`);if($('#al2'))draw()});
   };
   draw();
 }
@@ -1469,6 +1686,7 @@ function updGps(){const b=$('#bgps');b.classList.toggle('on',watch!==null&&follo
      d/{device}              which member this device signed in as
      sends/{id}              stops a helper sent to a teammate
      seen/{member}           when the member last had the app open
+     ad/{member}             that member's address list and notes (only they and the admin can read it)
      cfg/team                written once, when the team is created */
 const DAY=864e5,KEEP_MS=90*DAY,LITE_MS=14*DAY,SEEN_MS=5*60e3,HK_MS=12*36e5,MARGIN=10*60e3;
 const FBV='https://www.gstatic.com/firebasejs/12.19.0/';
@@ -1501,7 +1719,7 @@ function rnd(n){const a=new Uint8Array(n),c='abcdefghijkmnpqrstuvwxyz23456789';c
 
 /* change tracking: what this phone changed since the last look */
 const BASE=new Map();
-const stopSig=s=>JSON.stringify([s.key,s.name,s.address,s.lat,s.lng,s.color,s.hex,!!s.visited,s.vt||null]);
+const stopSig=s=>JSON.stringify([s.key,s.name,s.address,s.lat,s.lng,s.color,s.hex,!!s.visited,s.vt||null,s.at||0,s.nt||'',s.pa||0]);
 const metaSig=r=>JSON.stringify([r.name,r.owner||'']);
 function setBase(r){BASE.set(r.id,{meta:metaSig(r),stops:new Map((r.stops||[]).map(s=>[s.id,stopSig(s)])),srv:!!r.srv,o:r.so||r.owner||''})}
 function commitAll(){
@@ -1525,12 +1743,13 @@ function expireOld(){
   S.routes=S.routes.filter(r=>{if(r.created&&r.created<now-KEEP_MS){BASE.delete(r.id);return false}return true});
   for(const r of S.routes)if(r.srv&&!r.lite&&(r.ut||r.created||now)<now-LITE_MS&&r.id!==curId&&!busyRoute(r)){const c=cnt(r);r.n=c.n;r.v=c.v;r.lite=true;r.stops=[];setBase(r)}
 }
-/* one stop is stored as a short text: [name, address, lat, lng, colour, hex, visited, visited time, key] */
-const encStop=s=>JSON.stringify([s.name,s.address||'',s.lat,s.lng,s.color,s.hex,s.visited?1:0,s.vt||0,s.key&&s.key!==keyOf(s.name)?s.key:'']);
+/* one stop is stored as a short text: [name, address, lat, lng, colour, hex, visited, visited time, key,
+   last requested, note for this visit, put here by the admin] */
+const encStop=s=>JSON.stringify([s.name,s.address||'',s.lat,s.lng,s.color,s.hex,s.visited?1:0,s.vt||0,s.key&&s.key!==keyOf(s.name)?s.key:'',s.at||0,s.nt||'',s.pa||0]);
 function decStop(id,t){
   try{const a=JSON.parse(t);if(!Array.isArray(a)||!isFinite(a[2])||!isFinite(a[3]))return null;
     const name=String(a[0]??'');
-    return {id,key:a[8]||keyOf(name),name,address:String(a[1]??''),lat:+a[2],lng:+a[3],color:String(a[4]||'Blue'),hex:String(a[5]||HEX.blue),visited:!!a[6],vt:+a[7]||null}}
+    return {id,key:a[8]||keyOf(name),name,address:String(a[1]??''),lat:+a[2],lng:+a[3],color:String(a[4]||'Blue'),hex:String(a[5]||HEX.blue),visited:!!a[6],vt:+a[7]||null,at:+a[9]||0,nt:cutNote(a[10]),pa:+a[11]||0}}
   catch(e){return null}
 }
 
@@ -1621,6 +1840,7 @@ function listen(){
   if(isAdmin()){LS.set('k',F.onSnapshot(cref('k'),onKeys,listenErr));LS.set('seen',F.onSnapshot(cref('seen'),onSeen,listenErr))}
   else LS.set('seen',F.onSnapshot(dref('seen',A.mid),d=>onSeen({docs:d.exists()?[d]:[],metadata:d.metadata}),listenErr));
   LS.set('dev',F.onSnapshot(dref('d',A.uid),d=>{if(!d.metadata.fromCache&&!d.exists()&&A.slot)checkAccess()},()=>{}));
+  addrListen();
   routeListen(A.mid);
   if(isAdmin())team().forEach(u=>routeListen(u.id));
 }
@@ -1658,7 +1878,7 @@ function routeListen(mid){
       if(!T0)reconcile(mid,snap,res);
     }
     if(!fromCache)bumpSeen(0);
-    if(res.changed.size){persist();afterPull(res)}else setSync();
+    if(res.changed.size){if(mid===A.mid&&learn())schedulePush();persist();afterPull(res)}else setSync();
   },listenErr));
 }
 function applyDoc(mid,d,res,announce){
@@ -1721,6 +1941,7 @@ function pushAll(){
   for(const r of S.routes)if(!r.lite&&hasChg(r.chg))pushRoute(r);
   for(const d of S.dels)if(!BUSY.has('d'+d.id))pushDel(d);
   for(const x of S.sends)if(!BUSY.has('s'+x.sid))pushSend(x);
+  pushAddr();
   persist();setSync();
 }
 function pushRoute(r){
@@ -1797,10 +2018,139 @@ function onSends(snap){
     if(!r){r={id,name:`From ${nm} · ${String(x.label||'').slice(0,20)}`,created:Date.now(),owner:A.mid,stops:[],hidden:[],hideVisited:false,inbox:f+':'+day};S.routes.unshift(r)}
     const have=new Set(r.stops.map(s=>s.id));let k=0;
     for(const sid in (x.s||{})){if(have.has(sid))continue;const s=decStop(sid,x.s[sid]);if(s){r.stops.push(s);k++}}
-    save();
+    learn();save();
     FB.F.deleteDoc(c.doc.ref).catch(()=>{});
     if(k){toast(`${k} stop${k>1?'s':''} from ${nm}`);afterPull({newOnes:0,changed:new Set([id])})}
   }
+}
+/* ---------- address list backup ----------
+   Each person's list is one document, ad/{member}: a = stores, n = their notes. Every store and
+   note carries the time it was last changed, and the newest wins, so two phones on the same link
+   end up with the same list and nothing needs to be remembered about what was already sent. */
+const AD={on:false,a:{},n:{},busy:0,err:''},GONE_MS=100*DAY;
+const encA=e=>JSON.stringify([e.name,e.address||'',e.lat,e.lng,e.updated||1]);
+const encN=e=>JSON.stringify([e.p||'',e.pt||0,e.x||'',e.xt||0,e.xf||0]);
+function jarr(t){try{const a=JSON.parse(t);return Array.isArray(a)?a:null}catch(e){return null}}
+function decA(t){
+  const a=jarr(t);if(!a)return null;
+  if(a.length===2)return {gone:true,t:+a[1]||0};
+  if(!isFinite(a[2])||!isFinite(a[3]))return null;
+  return {t:+a[4]||1,e:{name:String(a[0]??''),address:String(a[1]??''),lat:+a[2],lng:+a[3],updated:+a[4]||1}};
+}
+function decN(t){const a=jarr(t);return a?{p:cutNote(a[0]),pt:+a[1]||0,x:cutNote(a[2]),xt:+a[3]||0,xf:+a[4]||0}:null}
+function addrListen(){
+  const A=S.acct;AD.on=false;AD.err='';AD.busy=0;AD.a={};AD.n={};
+  LS.set('ad',FB.F.onSnapshot(dref('ad',A.mid),d=>{
+    if(S.acct!==A||(d.metadata.fromCache&&!AD.on))return;
+    const x=d.exists()?d.data()||{}:{};
+    AD.a=x.a||{};AD.n=x.n||{};AD.on=true;
+    const ch=mergeAddr(),lr=learn();
+    if(ch||lr){persist();addrDraw()}else if(curView==='addr')renderAddr();
+    schedulePush();
+  },e=>{if(S.acct!==A)return;AD.on=false;AD.err=e&&e.code==='permission-denied'?'rules':'net';LS.delete('ad');if(curView==='addr')renderAddr()}));
+}
+function addrDraw(){
+  if(curView==='addr')renderAddr();
+  if(curView==='map'&&selId&&selStop())openStop(selId,false,true);
+  if(sheetKind==='list')renderList();
+}
+function mergeAddr(){
+  let ch=false;
+  for(const k of new Set([...Object.keys(AD.a),...Object.keys(S.addr)])){
+    const ra=k in AD.a?decA(AD.a[k]):null;let e=S.addr[k];
+    if(ra){
+      const lt=e?e.updated||1:S.agone[k]||0;
+      if(ra.t>lt||(ra.t===lt&&(ra.gone?!!e:!e||encA(e)!==AD.a[k]))){
+        if(ra.gone){delete S.addr[k];S.agone[k]=ra.t;e=null}else{e=S.addr[k]=Object.assign({},e,ra.e);delete S.agone[k]}
+        ch=true;
+      }
+    }
+    const rn=e&&k in AD.n?decN(AD.n[k]):null;
+    if(rn){
+      if(rn.pt>(e.pt||0)){e.p=rn.p;e.pt=rn.pt;ch=true}
+      if(rn.xt>(e.xt||0)){e.x=rn.x;e.xt=rn.xt;e.xf=rn.xf;ch=true}
+    }
+  }
+  return ch;
+}
+/* what the backup does not have yet */
+function addrDiff(){
+  const a={},n={},now=Date.now();let c=0;
+  for(const k in S.addr){
+    const e=S.addr[k];if(!k)continue;
+    if(encA(e)!==AD.a[k]){a[k]=encA(e);c++}
+    if((e.pt||e.xt)&&encN(e)!==AD.n[k]){n[k]=encN(e);c++}
+  }
+  for(const k in S.agone){
+    const old=S.agone[k]<now-GONE_MS,r=k in AD.a?decA(AD.a[k]):null;
+    if(old){delete S.agone[k];if(r&&r.gone){a[k]=null;c++}}
+    else if(!r||!r.gone||r.t<S.agone[k]){if(k in AD.a){a[k]=JSON.stringify([0,S.agone[k]]);c++}}
+    if(k in AD.n){n[k]=null;c++}
+  }
+  return {a,n,c};
+}
+function pushAddr(){
+  if(!AD.on||AD.err||AD.busy)return;
+  const d=addrDiff();if(!d.c)return;
+  const A=S.acct,F=FB.F,doc={ut:F.serverTimestamp()};
+  /* an empty map would wipe the saved one, so only send the parts that have something */
+  for(const m of ['a','n']){const ks=Object.keys(d[m]);if(ks.length){doc[m]={};for(const k of ks)doc[m][k]=d[m][k]===null?F.deleteField():d[m][k]}}
+  AD.busy=1;
+  F.setDoc(dref('ad',A.mid),doc,{merge:true}).then(()=>'',e=>{
+    const c=e&&e.code;if(c==='permission-denied')return 'rules';if(c==='invalid-argument')return 'size';schedulePushLater(60000);return 'wait';
+  }).then(er=>{
+    if(S.acct!==A)return;
+    AD.busy=0;AD.err=er==='wait'?'':er;
+    if(!er)schedulePush();
+    if(curView==='addr')renderAddr();
+  });
+}
+const addrSafe=()=>!Object.keys(S.addr).length||(AD.on&&!AD.err&&!AD.busy&&!addrDiff().c);
+function adTxt(){
+  if(!teamOn())return '';
+  if(AD.err==='rules')return isAdmin()?' · not backed up: publish the new Firebase rules':' · not backed up yet';
+  if(AD.err==='size')return ' · too long to back up';
+  return addrSafe()&&AD.on?' · backed up':' · backup waiting for internet';
+}
+/* Stores on this person's own routes join their address list. On a helper's phone the admin's
+   details replace theirs when the admin put the stop there after their last change. Notes stay. */
+function learn(){
+  if(!teamOn()||!AD.on)return false;
+  let ch=false;const adm=isAdmin(),me=myId();
+  for(const r of S.routes){
+    if(r.lite||r.owner!==me)continue;
+    for(const s of r.stops){
+      if(!s.key)continue;
+      const e=S.addr[s.key],t=s.pa||s.at||r.created||1;
+      if(!e?t>(S.agone[s.key]||0):(!adm&&!r.inbox&&(s.pa||0)>(e.updated||0))){
+        const n=putAddr(s.key,s,t);if(n!==e)ch=true;
+      }
+    }
+  }
+  return ch;
+}
+/* the admin looks at a helper's list (read only, separate from the admin's own) */
+async function helperAddr(u){
+  sheetKind='haddr';
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div><p class="sh-s" id="hac">Loading…</p><div class="search">${IC.search}<input id="haq" type="search" placeholder="Search name, address or note" autocomplete="off" autocorrect="off" spellcheck="false"></div><div class="sl hl2" id="hal"></div>`,{tall:true});
+  $('.sh-t',b).textContent=`${u.name} · address list`;
+  const tok=shTok;let xs=[];
+  try{
+    if(!teamUp)throw {code:'unavailable'};
+    const d=await within(FB.F.getDoc(dref('ad',u.id)),20000),x=d.exists()?d.data()||{}:{};
+    for(const k in x.a||{}){const a=decA(x.a[k]);if(!a||a.gone)continue;xs.push(Object.assign(a.e,(x.n&&x.n[k]&&decN(x.n[k]))||{}))}
+    xs.sort(byName);
+  }catch(e){
+    if(tok===shTok)$('#hac').textContent=e&&e.code==='permission-denied'?'Firebase refused access. Publish the new security rules from the setup guide.':'You need an internet connection to see this list.';
+    return;
+  }
+  if(tok!==shTok)return;
+  const draw=()=>{
+    const q=keyOf($('#haq').value),ys=q?xs.filter(a=>[a.name,a.address,a.p,a.x].some(t=>keyOf(t||'').includes(q))):xs;
+    $('#hac').textContent=xs.length?`${xs.length} store${xs.length===1?'':'s'}, ${xs.filter(a=>a.p||a.x).length} with notes. View only. Updates when ${u.name} has RouteArt open.`:`Nothing here yet. The list appears after ${u.name} opens the updated RouteArt.`;
+    $('#hal').innerHTML=ys.map(a=>`<div class="ai"><b>${esc(a.name)}</b><span class="tx"><span>${esc(a.address||`${a.lat}, ${a.lng}`)}</span></span>${a.p?`<span class="n1"><small>Permanent note</small>${esc(a.p)}</span>`:''}${a.x?`<span class="n1"><small>Next-visit note</small>${esc(a.x)}</span>`:''}</div>`).join('')||(xs.length?'<p class="empty">No matches.</p>':'');
+  };
+  $('#haq').addEventListener('input',draw);draw();
 }
 /* the team list, keys (admin) and when people last had the app open */
 function onTeam(snap){
@@ -2029,7 +2379,9 @@ function parseCfg(t){
 function adoptLocalRoutes(meId){
   for(const r of S.routes)if(!r.owner||!r.srv){r.owner=meId;r.srv=false;delete r.so;BASE.delete(r.id)}
 }
-function signedIn(o,me,kv,uid,slot){
+function signedIn(o,me,kv,uid,slot,own){
+  /* a list left on this phone by someone else must not join this account; their own comes back from the backup */
+  if(!own){S.addr={};S.agone={}}
   S.acct={fb:o.c,mid:o.m,key:o.k,kv,uid,me,team:[],seenUt:0,err:'',slot:!!slot};
   adoptLocalRoutes(me.id);
   save();renderTabs();setSync();
@@ -2038,7 +2390,7 @@ function signedIn(o,me,kv,uid,slot){
 function joinAsk(o){
   return new Promise(res=>{
     const adm=o.r==='admin',ios=isIOS&&!standalone(),loose=S.routes.filter(r=>!r.owner&&!r.srv).length;
-    openDlg(`<h3></h3><p>${adm?'This is the admin link. You will see every helper’s routes on this device.':'Your routes will sync with your team.'}${!adm&&loose?` The ${loose} route${loose>1?'s':''} already on this phone will be added to this account.`:''}</p>${ios?`<p>On iPhone, Safari and the Home Screen app count as two separate phones. If you use RouteArt from your Home Screen, copy the link and open it there instead.</p><button class="btn ghost" data-r="copy" style="width:100%;margin:2px 0 10px">${IC.copy}Copy link for the Home Screen app</button>`:''}<div class="row"><button class="btn ghost" data-r="0">Cancel</button><button class="btn pri" data-r="1">${ios?'Sign in here':'Sign in'}</button></div>`);
+    openDlg(`<h3></h3><p>${adm?'This is the admin link. You will see every helper’s routes on this device.':'Your routes, address list and notes will sync with your team. Your admin can see them; other helpers cannot.'}${!adm&&loose?` The ${loose} route${loose>1?'s':''} already on this phone will be added to this account.`:''}</p>${ios?`<p>On iPhone, Safari and the Home Screen app count as two separate phones. If you use RouteArt from your Home Screen, copy the link and open it there instead.</p><button class="btn ghost" data-r="copy" style="width:100%;margin:2px 0 10px">${IC.copy}Copy link for the Home Screen app</button>`:''}<div class="row"><button class="btn ghost" data-r="0">Cancel</button><button class="btn pri" data-r="1">${ios?'Sign in here':'Sign in'}</button></div>`);
     $('#dlgbox h3').textContent=o.n?`Sign in as ${o.n}?`:'Sign in with this link?';
     $$('#dlgbox [data-r]').forEach(b=>b.onclick=async()=>{
       const r=b.dataset.r;
@@ -2052,6 +2404,7 @@ async function doJoin(o){
   if(o.old)return infoBox('This is an old link','It comes from the Google Sheet version of RouteArt. Ask your admin for a new link.');
   if(S.acct&&S.acct.mid===o.m&&S.acct.key===o.k)return toast('You are already signed in with this link');
   if(!await joinAsk(o))return;
+  if(S.acct&&S.acct.mid!==o.m&&!addrSafe()&&!await confirmBox({title:'Address list not backed up',text:`Some of ${S.acct.me.name}’s address list has not reached the team yet. It will be lost if you switch now.`,ok:'Switch anyway'}))return;
   busy('Signing in…');
   const prev=S.acct,same=prev&&cfgKey(prev.fb)===cfgKey(o.c);
   if(prev)teamStop();
@@ -2069,8 +2422,9 @@ async function doJoin(o){
     return infoBox('Could not join',e&&e.code==='permission-denied'?NOPLACE+'. Ask your admin.':m==='offline'?'No internet connection. Try again when you have signal.':m);
   }
   closeDlg();
-  if(prev)await leaveTeam(true,true);
-  await signedIn(o,me,kv,uid,slot);
+  const same2=!!prev&&same&&prev.mid===o.m;
+  if(prev)await leaveTeam(true,true,false,same2);
+  await signedIn(o,me,kv,uid,slot,same2);
   go(me.role==='admin'?'team':'');
   toast(`Signed in as ${me.name}`);
 }
@@ -2114,11 +2468,11 @@ async function setupTeam(){
   }
   closeDlg();
   if(S.acct)await leaveTeam(true,true);
-  await signedIn({c:v.c,m:mid,k:key},{id:mid,name:v.n,role:'admin'},1,uid,true);
+  await signedIn({c:v.c,m:mid,k:key},{id:mid,name:v.n,role:'admin'},1,uid,true,true);
   go('team');
   infoBox('Your team is ready','Next, tap “Add helper” for each helper and send them their personal join link. To also use the admin view on your computer or a second phone, open your team button and choose “Use admin on another device”.');
 }
-async function leaveTeam(silent,switching,kicked){
+async function leaveTeam(silent,switching,kicked,keepAddr){
   const A=S.acct;
   if(A&&FB&&teamUp&&!switching&&!kicked&&A.uid){
     const F=FB.F,b=F.writeBatch(FB.db);
@@ -2129,10 +2483,12 @@ async function leaveTeam(silent,switching,kicked){
   S.routes.filter(r=>r.srv||r.owner).forEach(r=>BASE.delete(r.id));
   S.routes=S.routes.filter(r=>!(r.srv||r.owner));
   S.acct=null;S.dels=[];S.sends=[];KEYS.clear();SEEN.clear();
+  if(!keepAddr){S.addr={};S.agone={}}
+  Object.assign(AD,{on:false,a:{},n:{},busy:0,err:''});
   persist();renderTabs();setSync();
   if(!silent){go('');toast('Signed out on this device')}
 }
-function kickedOut(msg){if(!teamOn())return;leaveTeam(true,false,true);go('');infoBox('Signed out',`${msg}. Your team routes were removed from this phone. Ask your admin for a new link.`)}
+function kickedOut(msg){if(!teamOn())return;leaveTeam(true,false,true);go('');infoBox('Signed out',`${msg}. Your team routes and address list were removed from this phone. Ask your admin for a new link.`)}
 
 /* account sheet */
 function openAccount(){
@@ -2156,8 +2512,9 @@ function openAccount(){
     if(a==='phones')phonesSheet({id:myId(),name:S.acct.me.name});
     if(a==='akey')replaceAdminLink();
     if(a==='out'){
+      const lost=addrSafe()?'':'Your address list is not fully backed up yet, and what is missing will be lost. ';
       const ok=await confirmBox({title:adm?'Sign out on this device?':'Leave the team on this phone?',ok:adm?'Sign out':'Leave',
-        text:adm?'Team routes will be removed from this device only. Nothing is deleted from your team. You can sign in again with your admin link.':(p?`${p} change${p>1?'s have':' has'} not been sent yet and will be lost. `:'')+'Your routes will be removed from this phone. They stay with your team.'});
+        text:lost+(adm?'Team routes and the address list will be removed from this device only. Nothing is deleted from your team. You can sign in again with your admin link.':(p?`${p} change${p>1?'s have':' has'} not been sent yet and will be lost. `:'')+'Your routes, address list and notes will be removed from this phone. They stay with your team and come back when you sign in again.')});
       if(ok)leaveTeam(false);
     }
   };
@@ -2250,13 +2607,14 @@ async function updUser(u,patch,okMsg){
 }
 function helperMenu(u){
   const active=u.status==='active',rs=S.routes.filter(r=>r.owner===u.id);
-  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>${active?`<button class="act" data-a="link">${IC.copy}Show join link</button><button class="act" data-a="phones">${IC.phone}Phones (${phonesTxt(u.id)})…</button><button class="act" data-a="new">${IC.plus}New route for this helper</button>`:''}${rs.length?`<button class="act" data-a="exp">${IC.download}Export all routes to Excel</button>`:''}<button class="act" data-a="ren">${IC.edit}Rename</button>${active?`<button class="act" data-a="key">${IC.reset}Replace link (old link stops working)</button><button class="act bad" data-a="rm">${IC.trash}Remove helper</button>`:`<button class="act" data-a="back">${IC.check}Restore helper</button>`}`);
+  const b=openSheet(`<div class="sh-h"><div class="sh-t"></div><button class="ib" data-a="x" aria-label="Close">${IC.x}</button></div>${active?`<button class="act" data-a="link">${IC.copy}Show join link</button><button class="act" data-a="phones">${IC.phone}Phones (${phonesTxt(u.id)})…</button><button class="act" data-a="new">${IC.plus}New route for this helper</button>`:''}<button class="act" data-a="addr">${IC.book}Address list and notes</button>${rs.length?`<button class="act" data-a="exp">${IC.download}Export all routes to Excel</button>`:''}<button class="act" data-a="ren">${IC.edit}Rename</button>${active?`<button class="act" data-a="key">${IC.reset}Replace link (old link stops working)</button><button class="act bad" data-a="rm">${IC.trash}Remove helper</button>`:`<button class="act" data-a="back">${IC.check}Restore helper</button>`}`);
   $('.sh-t',b).textContent=u.name;
   b.onclick=async e=>{
     const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='x')return;
     closeSheet(true);
     if(a==='link')showLink(u,false);
     if(a==='phones')phonesSheet(u);
+    if(a==='addr')helperAddr(u);
     if(a==='new')newRoute(u.id);
     if(a==='exp')exportRoutes(rs,`${u.name} routes`);
     if(a==='ren'){const v=await formBox({title:'Rename helper',fields:[{id:'n',label:'Name',value:u.name,check:x=>x?'':'Enter a name'}]});if(v)updUser(u,{name:v.n},'Renamed')}
@@ -2282,8 +2640,8 @@ async function exportRoutes(rs,file){
   const wb=X.utils.book_new(),used=new Set();
   for(const r of rs){
     const helper=teamOn()?uname(r.owner||myId()):'';
-    const rows=r.stops.map(s=>({name:s.name,address:s.address,latitude:s.lat,longitude:s.lng,Color:s.color,Helper:helper,Visited:s.visited?'Yes':'No','Visited time':s.vt?fmtStamp(s.vt):''}));
-    const ws=X.utils.json_to_sheet(rows,{header:['name','address','latitude','longitude','Color','Helper','Visited','Visited time']});
+    const rows=r.stops.map(s=>({name:s.name,address:s.address,latitude:s.lat,longitude:s.lng,Color:s.color,Helper:helper,Visited:s.visited?'Yes':'No','Visited time':s.vt?fmtStamp(s.vt):'','Visit note':s.nt||''}));
+    const ws=X.utils.json_to_sheet(rows,{header:['name','address','latitude','longitude','Color','Helper','Visited','Visited time','Visit note']});
     const base=(r.name.replace(/[\[\]:*?\/\\]/g,' ').trim()||'Route').slice(0,28);let k=base,i=2;
     while(used.has(k.toLowerCase()))k=base.slice(0,25)+' '+(i++);
     used.add(k.toLowerCase());X.utils.book_append_sheet(wb,ws,k);
@@ -2307,7 +2665,7 @@ function groupsHtml(groups,withNew){
 function fillGroupNames(el){$$('[data-r] .tx',el).forEach(t=>{const r=S.routes.find(x=>x.id===t.parentNode.dataset.r);t.textContent=r?r.name:''})}
 function sendTo(src,to,ids,mode){
   const pick=new Set(ids),mv=mode==='move';
-  const stops=src.stops.filter(s=>pick.has(s.id)).map(s=>({...s,id:uid(),visited:mv?s.visited:false,vt:mv?s.vt:null}));
+  const stops=src.stops.filter(s=>pick.has(s.id)).map(s=>({...s,id:uid(),visited:mv?s.visited:false,vt:mv?s.vt:null,at:Date.now(),nt:!mv&&s.visited?'':s.nt||'',pa:0}));
   if(!stops.length)return;
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   S.sends.push({sid:rnd(16),to,stops,day,label:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})});
